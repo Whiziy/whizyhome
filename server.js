@@ -23,6 +23,7 @@ import { registerTunnelRoutes } from './src/routes/tunnel.js';
 import { registerAppRoutes } from './src/routes/apps.js';
 import { registerProcRoutes } from './src/routes/proc.js';
 import { registerFileRoutes } from './src/routes/files.js';
+import { registerOpsRoutes } from './src/routes/ops.js';
 import { attachTerminal } from './src/terminal.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -114,6 +115,7 @@ export function buildServer(config) {
   registerAppRoutes(app, { config, guard, rootDir: here });
   registerProcRoutes(app, { guard });
   registerFileRoutes(app, { config, guard });
+  registerOpsRoutes(app, { config, guard, rootDir: here });
   attachTerminal(app.server, { db, config });
 
   registerStatic(app, PUBLIC);
