@@ -34,6 +34,7 @@ active_port() {
 }
 
 # Urutan: argumen perintah, lalu WHIZY_PORT, lalu port terakhir yang dipakai.
+PORT_EXPLICIT=0
 resolve_port() {
   local value=""
   case "${1:-}" in
@@ -47,6 +48,7 @@ resolve_port() {
       exit 2
     fi
     PORT="$value"
+    PORT_EXPLICIT=1
     return 0
   fi
   [ -n "${WHIZY_PORT:-}" ] && return 0
@@ -64,9 +66,18 @@ alive() {
 
 start() {
   if alive; then
-    echo "Panel sudah berjalan (PID $(cat "$PID_FILE")) di port $(active_port)"
-    echo "Ganti port: bash scripts/whizy.sh restart <port>"
-    return 0
+    local running
+    running="$(active_port)"
+    # Port eksplisit yang berbeda berarti user ingin pindah port, bukan
+    # sekadar menyalakan panel yang sudah hidup.
+    if [ "$PORT_EXPLICIT" = 1 ] && [ "$PORT" != "$running" ]; then
+      echo "Panel berjalan di port $running, pindah ke $PORT"
+      stop
+    else
+      echo "Panel sudah berjalan (PID $(cat "$PID_FILE")) di port $running"
+      echo "Ganti port: bash scripts/whizy.sh restart <port>"
+      return 0
+    fi
   fi
   if ! command -v node >/dev/null 2>&1; then
     echo "node tidak ditemukan. Jalankan scripts/install.sh lebih dulu." >&2

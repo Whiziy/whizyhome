@@ -259,6 +259,7 @@ chmod +x scripts/whizy.sh
 bash scripts/whizy.sh restart
 
 echo
+PORT="$(cat "$HOME_DIR/panel.port" 2>/dev/null || echo "$PORT")"
 lan_ip="$(ip -4 addr show 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | grep -v '^127\.' | head -n 1)"
 echo "Panel lokal : http://127.0.0.1:$PORT"
 [ -n "$lan_ip" ] && echo "Panel WiFi  : http://$lan_ip:$PORT"
