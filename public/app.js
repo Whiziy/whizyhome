@@ -108,7 +108,8 @@ async function loadStatus() {
   // stat row
   setText('cpu-value', `${cpuPct}%`);
   setText('cpu-pct', `${data.cores || '—'} core`);
-  setText('cpu-sub', `load ${Number(load).toFixed(2)} · ${data.arch}`);
+  const loadText = Number(load) > 0 ? `load ${Number(load).toFixed(2)}` : 'load tidak tersedia';
+  setText('cpu-sub', `${loadText} · ${data.arch}`);
   document.getElementById('cpu-meter').style.width = `${cpuPct}%`;
 
   setText('mem-value', bytes(data.memory.used));
@@ -125,8 +126,18 @@ async function loadStatus() {
   setText('uptime-sub', `node ${data.node}`);
 
   // battery detail
+  const plugged = data.batteryPlugged;
+  const batteryNote =
+    battery === null
+      ? plugged === true
+        ? 'tidak ada baterai, adaptor terpasang'
+        : 'tidak ada baterai di perangkat ini'
+      : plugged
+        ? `${battery}% · sedang diisi`
+        : `${battery}%`;
   setText('battery-value', battery === null ? 'tidak tersedia' : `${battery}%`);
   setText('battery-pct', battery === null ? '—' : `${battery}%`);
+  setText('battery-sub', batteryNote);
   const batteryMeter = document.getElementById('battery-meter');
   if (batteryMeter) batteryMeter.style.width = battery === null ? '0%' : `${battery}%`;
 
@@ -138,7 +149,8 @@ async function loadStatus() {
   setText('spec-ip', data.ips.length ? data.ips.join(', ') : 'tidak ada');
 
   // sistem mini grid
-  setText('spec-cpu-model', `${data.platform} ${data.arch}`);
+  const model = data.cpuModel || `${data.platform} ${data.arch}`;
+  setText('spec-cpu-model', data.cpuTemp ? `${model} · ${data.cpuTemp}°C` : model);
   setText('sys-arch', data.arch || '—');
   setText('sys-node-2', data.node);
   setText('sys-platform-2', data.platform || '—');

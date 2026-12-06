@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 
@@ -39,6 +40,22 @@ export function readCpu(text = readFile('/proc/stat')) {
   return { total, idle };
 }
 
+/** Windows dan macOS tidak punya /proc/stat; os.cpus() memberi waktu kumulatif. */
+function cpuSample() {
+  const proc = readCpu();
+  if (proc) return proc;
+  const cores = os.cpus();
+  if (!cores.length) return null;
+  let total = 0;
+  let idle = 0;
+  for (const core of cores) {
+    const t = core.times;
+    idle += t.idle;
+    total += t.user + t.nice + t.sys + t.idle + t.irq;
+  }
+  return { total, idle };
+}
+
 export function cpuPercent(prev, next) {
   if (!prev || !next) return 0;
   const total = next.total - prev.total;
@@ -68,17 +85,80 @@ export function localIps() {
   return out;
 }
 
-export function readBattery() {
-  const raw = readFile('/sys/class/power_supply/battery/capacity').trim();
-  return raw ? Number(raw) : null;
+let winBattery = { at: 0, value: null, plugged: null };
+
+/** Win32_Battery lewat PowerShell; dipanggil tiap 5 detik, jadi di-cache semenit. */
+function readWindowsBattery() {
+  if (Date.now() - winBattery.at < 60000) return winBattery;
+  let value = null;
+  let plugged = null;
+  try {
+    const out = execFileSync(
+      'powershell',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        'Get-CimInstance Win32_Battery | ForEach-Object { "$($_.EstimatedChargeRemaining) $($_.BatteryStatus)" }',
+      ],
+      { encoding: 'utf8', timeout: 5000, windowsHide: true },
+    ).trim();
+    const [rawPercent, rawStatus] = out.split(/\s+/);
+    const number = Number(rawPercent);
+    if (rawPercent && Number.isFinite(number)) value = Math.round(number);
+    // BatteryStatus 2 = sedang diisi daya, 1 = tidak diisi.
+    if (rawStatus) plugged = rawStatus === '2';
+  } catch {
+    value = null;
+    plugged = null;
+  }
+  winBattery = { at: Date.now(), value, plugged };
+  return winBattery;
+}
+
+function readLinuxBatteryState() {
+  for (const name of ['battery', 'BAT0', 'BAT1', 'BAT2']) {
+    const raw = readFile(`/sys/class/power_supply/${name}/capacity`).trim();
+    if (!raw) continue;
+    const status = readFile(`/sys/class/power_supply/${name}/status`).trim().toLowerCase();
+    const value = Number(raw);
+    return { value: Number.isFinite(value) ? value : null, plugged: status === 'charging' || status === 'full' };
+  }
+  return { value: null, plugged: null };
+}
+
+export function readBatteryInfo(platform = process.platform) {
+  if (platform === 'win32') {
+    const { value, plugged } = readWindowsBattery();
+    return { value, plugged };
+  }
+  return readLinuxBatteryState();
+}
+
+export function readBattery(platform = process.platform) {
+  return readBatteryInfo(platform).value;
+}
+
+export function readCpuTemp() {
+  for (const zone of fs.globSync?.('/sys/class/thermal/thermal_zone*/temp') ?? []) {
+    const raw = Number(readFile(zone).trim());
+    if (Number.isFinite(raw) && raw > 0) return Math.round(raw / 1000);
+  }
+  return null;
+}
+
+export function cpuModel() {
+  const cores = os.cpus();
+  return cores.length ? cores[0].model.trim() : null;
 }
 
 let previousCpu = null;
 
 export function readSystemStatus(home) {
-  const cpu = readCpu();
+  const cpu = cpuSample();
   const percent = cpuPercent(previousCpu, cpu);
   previousCpu = cpu;
+  const batteryInfo = readBatteryInfo();
   return {
     hostname: os.hostname(),
     platform: os.platform(),
@@ -86,11 +166,14 @@ export function readSystemStatus(home) {
     uptime: Math.round(os.uptime()),
     loadavg: os.loadavg(),
     cores: os.cpus().length,
+    cpuModel: cpuModel(),
     cpuPercent: percent,
+    cpuTemp: readCpuTemp(),
     memory: readMemory(),
     disk: diskUsage(home),
     ips: localIps(),
-    battery: readBattery(),
+    battery: batteryInfo.value,
+    batteryPlugged: batteryInfo.plugged,
     node: process.version,
   };
 }

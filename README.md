@@ -2,10 +2,7 @@
 
 Panel home server untuk Android tanpa root. Jalankan SSH, tunnel publik, aplikasi, monitor proses, file manager, dan terminal dari satu halaman web.
 
-Dua cara pasang:
-
-- **Termux** — skrip installer di `scripts/install.sh`, autostart lewat add-on Termux:Boot.
-- **APK Flutter** — aplikasi `WhizyHome` yang mengunduh runtime sendiri saat setup pertama (lihat `app/`).
+Satu cara pasang: Termux, lewat `scripts/install.sh`. Autostart memakai add-on Termux:Boot.
 
 ## Pasang lewat Termux
 
@@ -44,7 +41,7 @@ Semua data ada di `~/.whizyhome` (bisa diubah lewat `WHIZY_HOME`):
 
 ## Keamanan
 
-Panel berjalan sebagai user Termux, jadi siapa pun yang bisa login ke panel punya akses penuh ke server. Bind default `127.0.0.1`, akses lewat tunnel. Password di-hash scrypt, sesi berupa cookie HttpOnly, semua request yang mengubah state wajib header CSRF, dan login dibatasi 5 percobaan gagal per 15 menit per IP.
+Panel berjalan sebagai user Termux, jadi siapa pun yang bisa login ke panel punya akses penuh ke server. Panel mendengarkan di semua antarmuka (`0.0.0.0`) supaya bisa dibuka dari HP lain di WiFi yang sama, jadi jangan pasang di jaringan yang tidak dipercaya tanpa tunnel. Password di-hash scrypt, sesi berupa cookie HttpOnly, semua request yang mengubah state wajib header CSRF, dan login dibatasi 5 percobaan gagal per 15 menit per IP.
 
 ## Lisensi
 

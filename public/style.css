@@ -480,6 +480,13 @@ h1 {
   text-overflow: ellipsis;
 }
 
+.stat-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 4px;
+  margin-bottom: 2px;
+}
+
 .stat.wide {
   padding-bottom: 16px;
 }
