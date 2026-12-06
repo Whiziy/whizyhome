@@ -20,6 +20,7 @@ import { readSystemStatus } from './src/status.js';
 import { registerStatic } from './src/static.js';
 import { registerSshRoutes } from './src/routes/ssh.js';
 import { registerTunnelRoutes } from './src/routes/tunnel.js';
+import { registerAppRoutes } from './src/routes/apps.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, 'public');
@@ -107,6 +108,7 @@ export function buildServer(config) {
 
   registerSshRoutes(app, { config, guard });
   registerTunnelRoutes(app, { config, guard });
+  registerAppRoutes(app, { config, guard, rootDir: here });
 
   registerStatic(app, PUBLIC);
   return app;

@@ -1,0 +1,10 @@
+{
+  "name": "immich",
+  "title": "Immich",
+  "description": "Backup dan galeri foto pribadi. Butuh RAM besar, jalankan hanya di HP kelas atas.",
+  "port": 2283,
+  "install": "echo 'Immich butuh server terpisah; paket arm64 tidak tersedia di Termux'",
+  "start": "echo 'Immich tidak bisa dijalankan langsung di Termux tanpa container'",
+  "cwd": "$WHIZY_HOME",
+  "healthUrl": "http://127.0.0.1:2283/api/server-info/ping"
+}
