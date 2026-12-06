@@ -5,12 +5,54 @@ set -u
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 HOME_DIR="${WHIZY_HOME:-$HOME/.whizyhome}"
 PID_FILE="$HOME_DIR/panel.pid"
+PORT_FILE="$HOME_DIR/panel.port"
 LOG_FILE="$HOME_DIR/logs/panel.log"
-PORT="${WHIZY_PORT:-8080}"
+DEFAULT_PORT=8080
+PORT="${WHIZY_PORT:-$DEFAULT_PORT}"
 # Panel harus bisa dibuka dari HP lain di WiFi yang sama, bukan cuma localhost.
 HOST="${WHIZY_HOST:-0.0.0.0}"
 
 mkdir -p "$HOME_DIR/logs"
+
+valid_port() {
+  case "${1:-}" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  [ "$1" -ge 1 ] && [ "$1" -le 65535 ]
+}
+
+saved_port() {
+  [ -f "$PORT_FILE" ] || return 1
+  local value
+  value="$(cat "$PORT_FILE" 2>/dev/null)"
+  valid_port "$value" || return 1
+  echo "$value"
+}
+
+active_port() {
+  saved_port || echo "$PORT"
+}
+
+# Urutan: argumen perintah, lalu WHIZY_PORT, lalu port terakhir yang dipakai.
+resolve_port() {
+  local value=""
+  case "${1:-}" in
+    '') ;;
+    -p|--port) value="${2:-}" ;;
+    *) value="$1" ;;
+  esac
+  if [ -n "$value" ]; then
+    if ! valid_port "$value"; then
+      echo "Port '$value' tidak valid. Pakai angka 1-65535." >&2
+      exit 2
+    fi
+    PORT="$value"
+    return 0
+  fi
+  [ -n "${WHIZY_PORT:-}" ] && return 0
+  local saved
+  saved="$(saved_port)" && PORT="$saved"
+}
 
 alive() {
   [ -f "$PID_FILE" ] || return 1
@@ -22,7 +64,8 @@ alive() {
 
 start() {
   if alive; then
-    echo "Panel sudah berjalan (PID $(cat "$PID_FILE")) di port $PORT"
+    echo "Panel sudah berjalan (PID $(cat "$PID_FILE")) di port $(active_port)"
+    echo "Ganti port: bash scripts/whizy.sh restart <port>"
     return 0
   fi
   if ! command -v node >/dev/null 2>&1; then
@@ -35,6 +78,7 @@ start() {
   chmod 600 "$PID_FILE"
   sleep 2
   if alive; then
+    echo "$PORT" >"$PORT_FILE"
     echo "Panel berjalan di http://127.0.0.1:$PORT (PID $(cat "$PID_FILE"))"
     lan_ip="$(ip -4 addr show 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | grep -v '^127\.' | head -n 1)"
     [ -n "$lan_ip" ] && echo "Panel WiFi   di http://$lan_ip:$PORT"
@@ -64,7 +108,7 @@ stop() {
 
 status() {
   if alive; then
-    echo "running pid=$(cat "$PID_FILE") port=$PORT"
+    echo "running pid=$(cat "$PID_FILE") port=$(active_port)"
   else
     echo "stopped"
     return 1
@@ -72,13 +116,23 @@ status() {
 }
 
 case "${1:-status}" in
-  start) start ;;
+  start)
+    shift
+    resolve_port "$@"
+    start
+    ;;
   stop) stop ;;
-  restart) stop; start ;;
+  restart)
+    shift
+    resolve_port "$@"
+    stop
+    start
+    ;;
   status) status ;;
   logs) tail -n "${2:-50}" "$LOG_FILE" ;;
   *)
-    echo "Pakai: whizy.sh start|stop|restart|status|logs" >&2
+    echo "Pakai: whizy.sh start|stop|restart|status|logs [port]" >&2
+    echo "Contoh: whizy.sh start 3000    whizy.sh start -p 3000" >&2
     exit 2
     ;;
 esac

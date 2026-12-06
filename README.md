@@ -23,6 +23,14 @@ Perintah harian:
 bash scripts/whizy.sh start|stop|restart|status|logs
 ```
 
+Port bisa dipilih saat start atau restart. Tanpa argumen, panel memakai port terakhir yang berhasil jalan, lalu `8080`:
+
+```bash
+bash scripts/whizy.sh start 3000
+bash scripts/whizy.sh restart --port 3000
+WHIZY_PORT=3000 bash scripts/whizy.sh restart
+```
+
 Autostart setelah HP reboot butuh add-on **Termux:Boot** dari F-Droid. Installer menyalin `scripts/termux-boot.sh` ke `~/.termux/boot/whizyhome.sh`.
 
 ## Tunnel publik
