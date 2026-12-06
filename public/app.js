@@ -1,4 +1,4 @@
-const state = { csrf: null, timer: null, view: 'ringkasan', ws: null, fileDir: '.', editing: null };
+const state = { csrf: null, timer: null, view: 'ringkasan', ws: null, fileDir: '.', editing: null, ips: [] };
 
 async function api(path, options = {}) {
   const headers = { ...(options.headers || {}) };
@@ -132,6 +132,7 @@ async function loadStatus() {
 
   // baterai mini grid
   setText('sys-host', data.hostname);
+  state.ips = Array.isArray(data.ips) ? data.ips : [];
   setText('spec-platform', data.platform || '—');
   setText('spec-load', Array.isArray(data.loadavg) ? data.loadavg.map((n) => Number(n).toFixed(2)).join(' · ') : '—');
   setText('spec-ip', data.ips.length ? data.ips.join(', ') : 'tidak ada');
@@ -162,25 +163,24 @@ async function loadApps() {
     container.replaceChildren(
       ...apps.map((item) =>
         el(
-          'article',
-          { class: 'card' },
+          'button',
+          {
+            class: `app-tile${item.status === 'running' ? ' on' : ''}`,
+            type: 'button',
+            onclick: () => openAppDialog(item),
+          },
           el(
-            'div',
-            { class: 'card-head' },
-            el('span', { class: 'card-title' }, item.title || item.name),
-            el('span', { class: `pill ${item.status === 'running' ? 'ok' : ''}` }, item.status),
+            'span',
+            { class: 'app-tile-mark' },
+            item.icon ? el('img', { src: item.icon, alt: '' }) : el('span', {}, (item.title || item.name).slice(0, 1).toUpperCase()),
           ),
-          el('p', { class: 'muted' }, item.description || ''),
-          el('p', { class: 'mono muted' }, `port ${item.port ?? '—'}${item.pid ? ` · pid ${item.pid}` : ''}`),
           el(
-            'div',
-            { class: 'toolbar' },
-            el('button', { class: 'btn primary', onclick: () => appAction(item.name, 'start') }, 'Jalankan'),
-            el('button', { class: 'btn', onclick: () => appAction(item.name, 'stop') }, 'Hentikan'),
-            el('button', { class: 'btn', onclick: () => appAction(item.name, 'install') }, 'Pasang'),
-            el('button', { class: 'btn ghost', onclick: () => appLogs(item.name) }, 'Log'),
+            'span',
+            { class: 'app-tile-body' },
+            el('span', { class: 'app-tile-title' }, item.title || item.name),
+            el('span', { class: 'app-tile-sub mono' }, `port ${item.port ?? '—'}`),
           ),
-          el('pre', { class: 'terminal small', id: `log-${item.name}`, hidden: 'hidden' }),
+          el('span', { class: `pill ${item.status === 'running' ? 'ok' : ''}` }, item.status),
         ),
       ),
     );
@@ -189,17 +189,74 @@ async function loadApps() {
   }
 }
 
+let activeApp = null;
+
+function appUrlFor(item) {
+  const ip = (state.ips && state.ips[0]) || location.hostname;
+  return `http://${ip}:${item.port}`;
+}
+
+function openAppDialog(item) {
+  activeApp = item;
+  const dialog = document.getElementById('app-dialog');
+  const url = item.url || appUrlFor(item);
+
+  setText('app-title', item.title || item.name);
+  setText('app-subtitle', item.tagline || item.name);
+  setText('app-desc', item.description || '');
+  setText('app-port', item.port ?? '—');
+  setText('app-status', item.status === 'running' ? 'Berjalan' : 'Berhenti');
+  setText('app-version', item.version || '—');
+
+  const mark = document.getElementById('app-mark');
+  mark.replaceChildren(
+    item.icon
+      ? el('img', { src: item.icon, alt: '' })
+      : el('span', {}, (item.title || item.name).slice(0, 1).toUpperCase()),
+  );
+
+  const link = document.getElementById('app-url');
+  link.textContent = url;
+  link.href = url;
+
+  const cred = document.getElementById('app-cred');
+  if (item.credentials) {
+    cred.textContent = `Kata sandi bawaan: ${item.credentials}`;
+    cred.hidden = false;
+  } else {
+    cred.hidden = true;
+  }
+
+  const log = document.getElementById('app-log');
+  log.hidden = true;
+  log.textContent = '';
+
+  document.getElementById('app-stop').disabled = false;
+  document.getElementById('app-stop').textContent = item.status === 'running' ? 'Stop (Hentikan)' : 'Jalankan';
+  document.getElementById('app-stop').dataset.action = item.status === 'running' ? 'stop' : 'start';
+  dialog.showModal();
+}
+
 async function appAction(name, action) {
   const label = action === 'start' ? 'menjalankan' : action === 'stop' ? 'menghentikan' : 'memasang';
   toast(`${label} ${name}…`);
   try {
     await api(`/api/apps/${name}/${action}`, { method: 'POST' });
-    toast(`${name}: ${action} selesai`);
     await loadApps();
+    const { apps } = await api('/api/apps').catch(() => ({ apps: [] }));
+    const fresh = apps.find((a) => a.name === name);
+    if (action === 'start' && fresh && fresh.status === 'running') {
+      toast(`${name} jalan di ${appUrlFor(fresh)}`);
+    } else {
+      toast(`${name}: ${action} selesai`);
+    }
+    if (fresh && activeApp && activeApp.name === name && document.getElementById('app-dialog').open) {
+      openAppDialog(fresh);
+    }
   } catch (err) {
     toast(`${name}: ${err.message}`);
     await loadApps();
-    const target = document.getElementById(`log-${name}`);
+    const target = document.getElementById('app-log');
     if (target) {
       const { logs } = await api(`/api/apps/${name}/logs`).catch(() => ({ logs: '' }));
       target.textContent = logs || err.message;
@@ -209,7 +266,7 @@ async function appAction(name, action) {
 }
 
 async function appLogs(name) {
-  const target = document.getElementById(`log-${name}`);
+  const target = document.getElementById('app-log');
   if (!target) return;
   try {
     const { logs } = await api(`/api/apps/${name}/logs`);
@@ -705,6 +762,36 @@ async function setupDashboard() {
   }
 
   document.getElementById('apps-refresh').addEventListener('click', () => loadApps());
+
+  document.getElementById('app-close').addEventListener('click', () => {
+    document.getElementById('app-dialog').close();
+  });
+  document.getElementById('app-visit').addEventListener('click', () => {
+    const link = document.getElementById('app-url');
+    if (link?.href) window.open(link.href, '_blank', 'noreferrer');
+  });
+  document.getElementById('app-copy').addEventListener('click', async () => {
+    const text = document.getElementById('app-url')?.textContent || '';
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('URL disalin');
+    } catch {
+      toast('Gagal menyalin');
+    }
+  });
+  document.getElementById('app-stop').addEventListener('click', async () => {
+    if (!activeApp) return;
+    const action = document.getElementById('app-stop').dataset.action || 'stop';
+    await appAction(activeApp.name, action);
+  });
+  document.getElementById('app-restart').addEventListener('click', async () => {
+    if (!activeApp) return;
+    await appAction(activeApp.name, 'stop');
+    await appAction(activeApp.name, 'start');
+  });
+  document.getElementById('app-logs').addEventListener('click', () => {
+    if (activeApp) appLogs(activeApp.name);
+  });
   document.getElementById('proc-refresh').addEventListener('click', () => loadProc());
   document.getElementById('audit-refresh').addEventListener('click', () => loadAudit());
   document.getElementById('ssh-start').addEventListener('click', () => sshAction('start'));

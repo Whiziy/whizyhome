@@ -1,5 +1,6 @@
 {
   "name": "9router",
+  "tagline": "Multi-Model AI Router & Token Saver Gateway",
   "title": "9Router",
   "description": "Gateway multi-model AI untuk OpenCode, Claude Code, dan editor lain.",
   "port": 20128,

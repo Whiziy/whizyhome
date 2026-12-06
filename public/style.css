@@ -1,4 +1,4 @@
-@font-face {
+﻿@font-face {
   font-family: "Bricolage";
   src: url("/fonts/bricolage.woff2") format("woff2");
   font-weight: 200 800;
@@ -676,15 +676,228 @@ h1 {
   gap: 12px;
 }
 
-.card-title {
-  font-weight: 500;
-  font-size: 14px;
+/* ---------- app tiles ---------- */
+
+.apps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
 }
 
-.cards .card {
-  padding: 16px;
+.app-tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
   border-radius: 14px;
+  border: 1px solid var(--line);
   background: var(--panel-2);
+  color: var(--text);
+  text-align: left;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.app-tile:hover {
+  border-color: var(--line-strong);
+  background: var(--panel-3);
+}
+
+.app-tile.on {
+  border-color: rgba(99, 224, 196, 0.32);
+  background: linear-gradient(180deg, rgba(99, 224, 196, 0.07), transparent 70%), var(--panel-2);
+}
+
+.app-tile-mark {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #0b0d10;
+  overflow: hidden;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--acc);
+}
+
+.app-tile-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.app-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.app-tile-title {
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-tile-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* ---------- app dialog ---------- */
+
+.app-dialog {
+  width: min(560px, calc(100vw - 28px));
+  padding: 20px;
+}
+
+.app-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.app-mark {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: #0b0d10;
+  overflow: hidden;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--acc);
+}
+
+.app-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.app-head-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-head-copy h2 {
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.app-desc {
+  font-size: 13px;
+  color: var(--soft);
+  margin-bottom: 14px;
+}
+
+.app-url-box {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+  margin-bottom: 10px;
+}
+
+.app-url-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.app-url-label {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.app-url {
+  font-size: 12.5px;
+  color: var(--acc);
+  overflow-wrap: anywhere;
+}
+
+.app-url:hover {
+  color: var(--acc-2);
+  text-decoration: underline;
+}
+
+.app-url-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.app-cred {
+  font-size: 12px;
+  color: var(--soft);
+  padding: 9px 12px;
+  border: 1px solid rgba(227, 180, 95, 0.28);
+  border-radius: 10px;
+  background: rgba(227, 180, 95, 0.07);
+  margin-bottom: 10px;
+}
+
+.app-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.app-cell {
+  background: var(--panel-2);
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.app-cell-label {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.app-cell-value {
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.app-dialog .terminal {
+  margin-top: 12px;
 }
 
 /* ---------- tables ---------- */

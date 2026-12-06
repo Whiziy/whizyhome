@@ -163,7 +163,7 @@
               </div>
               <button class="btn ghost small" id="apps-refresh" type="button">Muat ulang</button>
             </div>
-            <div class="cards" id="apps-list"></div>
+            <div class="apps-grid" id="apps-list"></div>
           </div>
         </section>
 
@@ -397,6 +397,48 @@
         <span>© 2026 WhizyHome. Panel home server.</span>
       </footer>
     </div>
+
+    <dialog class="dialog app-dialog" id="app-dialog">
+      <div class="app-head">
+        <span class="app-mark" id="app-mark">W</span>
+        <div class="app-head-copy">
+          <h2 id="app-title">—</h2>
+          <p class="card-sub" id="app-subtitle">—</p>
+        </div>
+        <button class="icon-btn tiny" id="app-close" type="button" aria-label="Tutup">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+
+      <p class="app-desc" id="app-desc">—</p>
+
+      <div class="app-url-box">
+        <div class="app-url-copy">
+          <span class="app-url-label">Alamat IP &amp; URL</span>
+          <a class="app-url mono" id="app-url" href="#" target="_blank" rel="noreferrer">—</a>
+        </div>
+        <div class="app-url-actions">
+          <button class="btn primary small" id="app-visit" type="button">Kunjungi Web</button>
+          <button class="btn ghost small" id="app-copy" type="button">Salin URL</button>
+        </div>
+      </div>
+
+      <p class="app-cred" id="app-cred" hidden></p>
+
+      <div class="app-grid">
+        <div class="app-cell"><span class="app-cell-label">Port</span><span class="app-cell-value mono" id="app-port">—</span></div>
+        <div class="app-cell"><span class="app-cell-label">Status</span><span class="app-cell-value mono" id="app-status">—</span></div>
+        <div class="app-cell"><span class="app-cell-label">Versi</span><span class="app-cell-value mono" id="app-version">—</span></div>
+      </div>
+
+      <div class="app-actions">
+        <button class="btn small" id="app-stop" type="button">Stop (Hentikan)</button>
+        <button class="btn small" id="app-restart" type="button">Restart</button>
+        <button class="btn ghost small" id="app-logs" type="button">Log</button>
+      </div>
+
+      <pre class="terminal small" id="app-log" hidden></pre>
+    </dialog>
 
     <dialog class="dialog" id="password-dialog">
       <form id="password-form">

@@ -68,6 +68,7 @@ export function listApps({ rootDir, home }) {
     return {
       name: manifest.name,
       title: manifest.title || manifest.name,
+      tagline: manifest.tagline || null,
       description: manifest.description || '',
       port: manifest.port,
       healthUrl: manifest.healthUrl || null,

@@ -1,5 +1,6 @@
 {
   "name": "immich",
+  "tagline": "Backup dan galeri foto pribadi",
   "title": "Immich",
   "description": "Backup dan galeri foto pribadi. Butuh RAM besar, jalankan hanya di HP kelas atas.",
   "port": 2283,
