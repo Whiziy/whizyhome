@@ -91,6 +91,18 @@ export function localIps() {
   return localIpEntries().map((entry) => entry.address);
 }
 
+// Alamat operator (misalnya IP seluler) tidak bisa dihubungi dari HP lain.
+// Hanya rentang lokal yang layak dipromosikan sebagai alamat panel.
+export function isPrivateIp(address) {
+  const parts = String(address).split('.').map(Number);
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n))) return false;
+  const [a, b] = parts;
+  if (a === 10) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  return false;
+}
+
 /**
  * Nama interface ikut dibawa supaya UI bisa membedakan IP WiFi dan tethering,
  * bukan hanya menumpuk dua alamat tanpa keterangan.
@@ -100,7 +112,7 @@ export function localIpEntries() {
   for (const [name, entries] of Object.entries(os.networkInterfaces())) {
     for (const entry of entries || []) {
       if (entry.family !== 'IPv4' || entry.internal) continue;
-      out.push({ name, address: entry.address });
+      out.push({ name, address: entry.address, private: isPrivateIp(entry.address) });
     }
   }
   return out;
@@ -210,7 +222,8 @@ export function readCpuTemp() {
   return null;
 }
 
-export function cpuModel() {  const cores = os.cpus();
+export function cpuModel() {
+  const cores = os.cpus();
   return cores.length ? cores[0].model.trim() : null;
 }
 

@@ -262,8 +262,9 @@ echo
 PORT="$(cat "$HOME_DIR/panel.port" 2>/dev/null || echo "$PORT")"
 echo "Panel lokal : http://127.0.0.1:$PORT"
 # Satu HP biasanya punya dua alamat (WiFi dan hotspot). Semua dicetak supaya
-# user tahu mana yang bisa dibuka dari perangkat lain.
-for lan_ip in $(ip -4 addr show 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | grep -v '^127\.'); do
+# user tahu mana yang bisa dibuka dari perangkat lain. IP operator dilewati
+# karena selalu ditolak dari luar.
+for lan_ip in $(ip -4 addr show 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | grep -E '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)'); do
   echo "Panel jaringan: http://$lan_ip:$PORT"
 done
 echo "Login awal  : admin / admin123  (segera ganti di menu Ganti password)"

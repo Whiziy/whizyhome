@@ -16,7 +16,7 @@ import {
   recordFailure,
   verifyPassword,
 } from './src/auth.js';
-import { readSystemStatus, localIps } from './src/status.js';
+import { readSystemStatus, localIpEntries } from './src/status.js';
 import { registerStatic } from './src/static.js';
 import { registerSshRoutes } from './src/routes/ssh.js';
 import { registerTunnelRoutes } from './src/routes/tunnel.js';
@@ -137,9 +137,13 @@ async function main() {
     }
     throw error;
   }
-  const lan = localIps();
+  const lan = localIpEntries().filter((entry) => entry.private);
   console.log(`WhizyHome ${config.port} http://127.0.0.1:${config.port}`);
-  for (const ip of lan) console.log(`           http://${ip}:${config.port}`);
+  // Hanya alamat jaringan lokal yang bisa dibuka dari perangkat lain. IP
+  // operator (misalnya 102.x) selalu berakhir connection refused.
+  for (const entry of lan) {
+    console.log(`           http://${entry.address}:${config.port} (${entry.name})`);
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

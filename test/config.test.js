@@ -37,3 +37,19 @@ test('saveConfig persists values without home key', () => {
   assert.equal(saved.home, undefined);
   assert.equal(loadConfig({ WHIZY_HOME: home }).port, 9100);
 });
+
+test('saved loopback host cannot keep the panel off the network', () => {
+  const home = tempHome();
+  fs.writeFileSync(
+    path.join(home, 'config.json'),
+    JSON.stringify({ port: 8090, host: 'localhost' }),
+  );
+  const config = loadConfig({ WHIZY_HOME: home });
+  assert.equal(config.host, '0.0.0.0');
+  assert.equal(config.port, 8080);
+});
+
+test('WHIZY_HOST loopback is repaired too', () => {
+  const config = loadConfig({ WHIZY_HOME: tempHome(), WHIZY_HOST: '127.0.0.1' });
+  assert.equal(config.host, '0.0.0.0');
+});

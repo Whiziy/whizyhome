@@ -26,7 +26,7 @@ export function loadConfig(env = process.env) {
   // 8090 dan 127.0.0.1 adalah default lama. Panel sekarang memakai 8080 dan
   // mendengarkan semua interface, jadi nilai lama tidak boleh menahan upgrade.
   if (saved.port === 8090) delete saved.port;
-  if (saved.host === '127.0.0.1') delete saved.host;
+  if (isLoopbackHost(saved.host)) delete saved.host;
 
   const config = {
     ...DEFAULTS,
@@ -36,7 +36,15 @@ export function loadConfig(env = process.env) {
   if (env.WHIZY_PORT) config.port = Number(env.WHIZY_PORT);
   if (env.WHIZY_HOST) config.host = env.WHIZY_HOST;
 
+  // Host loopback membuat panel hanya bisa dibuka dari HP itu sendiri, dan
+  // dari luar terlihat seperti "connection refused". Semua interface dipakai.
+  if (isLoopbackHost(config.host)) config.host = DEFAULTS.host;
+
   return { ...config, home };
+}
+
+function isLoopbackHost(host) {
+  return host === '127.0.0.1' || host === 'localhost' || host === '::1';
 }
 
 export function saveConfig(config) {

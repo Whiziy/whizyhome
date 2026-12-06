@@ -105,7 +105,9 @@ start() {
   if alive; then
     echo "$PORT" >"$PORT_FILE"
     echo "Panel berjalan di http://127.0.0.1:$PORT (PID $(cat "$PID_FILE"))"
-    for lan_ip in $(ip -4 addr show 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | grep -v '^127\.'); do
+    # Hanya alamat privat yang dicetak: IP operator tidak bisa dibuka dari
+    # perangkat lain dan hanya membingungkan.
+    for lan_ip in $(ip -4 addr show 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | grep -E '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)'); do
       echo "Panel WiFi   di http://$lan_ip:$PORT"
     done
     return 0

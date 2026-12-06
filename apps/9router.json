@@ -9,7 +9,7 @@
   },
   "install": "npm install --no-audit --no-fund 9router",
   "installCheck": "$WHIZY_HOME/apps/9router/node_modules/9router/cli.js",
-  "start": "node \"$WHIZY_HOME/apps/9router/node_modules/9router/cli.js\" -p 20128 -n",
+  "start": "node \"$WHIZY_HOME/apps/9router/node_modules/9router/cli.js\" -p 20128 -H 0.0.0.0 -n",
   "cwd": "$WHIZY_HOME/apps/9router",
   "healthUrl": "http://127.0.0.1:20128/"
 }

@@ -150,12 +150,19 @@ async function loadStatus() {
   state.ipEntries = Array.isArray(data.ipEntries) ? data.ipEntries : [];
   setText('spec-platform', data.platform || '—');
   setText('spec-load', Array.isArray(data.loadavg) ? data.loadavg.map((n) => Number(n).toFixed(2)).join(' · ') : '—');
-  // Dua alamat sering muncul (WiFi dan hotspot). Interface-nya ikut ditulis
-  // supaya jelas mana yang harus dibuka dari HP lain.
+  // Alamat lengkap dengan port, karena port default bukan 80: tanpa port
+  // browser membuka :80 dan hasilnya "connection refused".
+  const panelPort = location.port || (location.protocol === 'https:' ? '443' : '80');
   setText(
     'spec-ip',
     state.ipEntries.length
-      ? state.ipEntries.map((entry) => `${entry.address}${entry.name ? ` (${entry.name})` : ''}`).join('\n')
+      ? state.ipEntries
+          .map((entry) => {
+            const label = entry.name ? ` (${entry.name})` : '';
+            const url = `http://${entry.address}:${panelPort}`;
+            return entry.private === false ? `${url}${label} - hanya di HP ini` : `${url}${label}`;
+          })
+          .join('\n')
       : 'tidak ada',
   );
 
@@ -228,7 +235,10 @@ async function loadApps() {
 let activeApp = null;
 
 function appUrlsFor(item) {
-  const ips = (state.ips && state.ips.length ? state.ips : [location.hostname]).filter(Boolean);
+  // Hanya alamat lokal yang bisa dibuka dari perangkat lain. IP operator
+  // (misalnya 102.x) tampak wajar di daftar tapi selalu refused.
+  const entries = (state.ipEntries || []).filter((entry) => entry.private !== false).map((entry) => entry.address);
+  const ips = (entries.length ? entries : state.ips?.length ? state.ips : [location.hostname]).filter(Boolean);
   return ips.map((ip) => `http://${ip}:${item.port}`);
 }
 
@@ -662,14 +672,22 @@ async function saveFile() {
 /* ---------- terminal ---------- */
 
 function terminalSocket() {
-  if (state.ws && state.ws.readyState <= 1) return state.ws;
+  if (state.ws && (state.ws.readyState === 0 || state.ws.readyState === 1)) return state.ws;
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
   const ws = new WebSocket(`${scheme}://${location.host}/api/terminal`);
   state.ws = ws;
   const output = document.getElementById('term-output');
+  setText('term-state', 'menyambung');
 
   ws.addEventListener('open', () => setText('term-state', 'tersambung'));
-  ws.addEventListener('close', () => setText('term-state', 'terputus'));
+  ws.addEventListener('error', () => setText('term-state', 'gagal'));
+  ws.addEventListener('close', () => {
+    state.ws = null;
+    setText('term-state', 'terputus');
+    // Tab Terminal yang masih terbuka menyambung lagi sendiri, tanpa
+    // menunggu user mengetik perintah lebih dulu.
+    if (state.view === 'terminal') setTimeout(() => terminalSocket(), 1500);
+  });
   ws.addEventListener('message', (event) => {
     let payload;
     try {
@@ -772,6 +790,9 @@ function showView(name) {
     file: () => loadFiles(),
     operasional: loadOps,
   };
+  // Terminal langsung menyambung saat tabnya dibuka, bukan menunggu perintah
+  // pertama diketik.
+  if (name === 'terminal') terminalSocket();
   loaders[name]?.().catch((err) => {
     if (err.status === 401) location.replace('/login.html');
   });

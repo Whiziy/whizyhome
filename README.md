@@ -13,7 +13,7 @@ cd ~/whizyhome
 bash scripts/install.sh
 ```
 
-Panel berjalan di `http://127.0.0.1:8080`, dan juga bisa dibuka dari HP lain di WiFi yang sama lewat alamat IP HP: `http://<ip-hp>:8080`. Installer mencetak semua alamat IP-nya di akhir, karena satu HP bisa punya dua alamat sekaligus (WiFi dan hotspot).
+Panel berjalan di `http://127.0.0.1:8080`, dan juga bisa dibuka dari HP lain di WiFi yang sama lewat alamat IP HP: `http://<ip-hp>:8080`. Installer mencetak semua alamat jaringan lokalnya di akhir. Hanya alamat privat (192.168.x, 10.x, 172.16-31.x) yang dicetak, karena IP operator seluler tidak bisa dibuka dari perangkat lain.
 
 Kalau panel gagal menyala, `scripts/whizy.sh start` mencetak 6 baris terakhir log dan menyebut kalau port-nya sedang dipakai proses lain.
 
