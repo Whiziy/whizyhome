@@ -42,17 +42,28 @@ if ! node_ok; then
 fi
 
 if ! node_ok; then
-  echo ">> Node.js tidak bisa jalan, memasang ulang node dan libc++"
-  # Paksa libc++ dan node turun bareng supaya ABI-nya cocok lagi.
-  apt-get install --reinstall -y libc++ >/dev/null 2>&1 || true
+  echo ">> Node.js tidak bisa jalan, memperbaiki paket node dan library-nya"
+  # node bisa gagal link ke libc++ ("cannot locate symbol") atau ke ICU
+  # ("libicui18n.so.NN not found"). Keduanya berarti paket node dan library
+  # yang dipakainya tidak seversi. Solusi yang benar: buang kedua paket node,
+  # pasang ulang library, baru pasang node lagi.
+  pkg remove -y nodejs nodejs-lts >/dev/null 2>&1 || true
+  apt-get install --reinstall -y libc++ libicu >/dev/null 2>&1 || pkg install -y libicu >/dev/null 2>&1 || true
+  apt-get -f install -y >/dev/null 2>&1 || true
+  dpkg --configure -a >/dev/null 2>&1 || true
   for candidate in nodejs-lts nodejs; do
-    apt-get install --reinstall -y "$candidate" >/dev/null 2>&1 && node_ok && break
+    pkg install -y "$candidate" >/dev/null 2>&1 && node_ok && break
   done
 fi
 
 if ! node_ok; then
   echo "Gagal: Node.js masih rusak setelah dipasang ulang." >&2
-  echo "Jalankan perintah ini lalu ulangi installer:" >&2
+  if command -v node >/dev/null 2>&1; then
+    missing="$(ldd "$PREFIX/bin/node" 2>/dev/null | awk '/not found/{print $1}' | tr '\n' ' ')"
+    [ -n "$missing" ] && echo "Library hilang: $missing" >&2
+  fi
+  echo "Coba perbaiki manual, lalu ulangi installer:" >&2
+  echo "  pkg install -y libicu libc++" >&2
   echo "  pkg remove nodejs nodejs-lts && pkg install nodejs-lts" >&2
   node -v 2>&1 | head -n 3 >&2
   exit 1
