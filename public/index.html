@@ -16,13 +16,14 @@
 
         <nav class="nav" aria-label="Navigasi utama">
           <span class="nav-label">Panel</span>
-          <a class="nav-item active" href="/">Ringkasan</a>
-          <a class="nav-item" href="#" aria-disabled="true">Aplikasi</a>
-          <a class="nav-item" href="#" aria-disabled="true">SSH</a>
-          <a class="nav-item" href="#" aria-disabled="true">Tunnel</a>
-          <a class="nav-item" href="#" aria-disabled="true">Proses</a>
-          <a class="nav-item" href="#" aria-disabled="true">File</a>
-          <a class="nav-item" href="#" aria-disabled="true">Terminal</a>
+          <a class="nav-item active" href="#ringkasan" data-view="ringkasan">Ringkasan</a>
+          <a class="nav-item" href="#aplikasi" data-view="aplikasi">Aplikasi</a>
+          <a class="nav-item" href="#ssh" data-view="ssh">SSH</a>
+          <a class="nav-item" href="#tunnel" data-view="tunnel">Tunnel</a>
+          <a class="nav-item" href="#proses" data-view="proses">Proses</a>
+          <a class="nav-item" href="#file" data-view="file">File</a>
+          <a class="nav-item" href="#terminal" data-view="terminal">Terminal</a>
+          <a class="nav-item" href="#operasional" data-view="operasional">Operasional</a>
         </nav>
 
         <div class="sidebar-foot">
@@ -34,7 +35,7 @@
       <main class="main">
         <header class="topline">
           <div>
-            <h1>Ringkasan</h1>
+            <h1 id="view-title">Ringkasan</h1>
             <p class="sub" id="host-line">memuat status…</p>
           </div>
           <button class="btn" id="open-password" type="button">Ganti password</button>
@@ -48,40 +49,207 @@
           <button class="btn primary" id="banner-password" type="button">Ganti sekarang</button>
         </section>
 
-        <section class="stats" aria-label="Status sumber daya">
-          <article class="stat">
-            <span class="stat-label">Memori</span>
-            <span class="stat-value mono" id="mem-value">—</span>
-            <div class="meter"><span id="mem-meter" style="width: 0%"></span></div>
-          </article>
-          <article class="stat">
-            <span class="stat-label">Penyimpanan</span>
-            <span class="stat-value mono" id="disk-value">—</span>
-            <div class="meter"><span id="disk-meter" style="width: 0%"></span></div>
-          </article>
-          <article class="stat">
-            <span class="stat-label">CPU</span>
-            <span class="stat-value mono" id="cpu-value">—</span>
-            <div class="meter"><span id="cpu-meter" style="width: 0%"></span></div>
-          </article>
-          <article class="stat">
-            <span class="stat-label">Uptime</span>
-            <span class="stat-value mono" id="uptime-value">—</span>
-          </article>
+        <section class="view" id="view-ringkasan">
+          <section class="stats" aria-label="Status sumber daya">
+            <article class="stat">
+              <span class="stat-label">Memori</span>
+              <span class="stat-value mono" id="mem-value">—</span>
+              <div class="meter"><span id="mem-meter" style="width: 0%"></span></div>
+            </article>
+            <article class="stat">
+              <span class="stat-label">Penyimpanan</span>
+              <span class="stat-value mono" id="disk-value">—</span>
+              <div class="meter"><span id="disk-meter" style="width: 0%"></span></div>
+            </article>
+            <article class="stat">
+              <span class="stat-label">CPU</span>
+              <span class="stat-value mono" id="cpu-value">—</span>
+              <div class="meter"><span id="cpu-meter" style="width: 0%"></span></div>
+            </article>
+            <article class="stat">
+              <span class="stat-label">Uptime</span>
+              <span class="stat-value mono" id="uptime-value">—</span>
+            </article>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Sistem</span>
+              <span class="mono muted" id="refresh-note">tiap 5 detik</span>
+            </div>
+            <dl class="rows">
+              <div class="row"><dt>Hostname</dt><dd class="mono" id="sys-host">—</dd></div>
+              <div class="row"><dt>Platform</dt><dd class="mono" id="sys-platform">—</dd></div>
+              <div class="row"><dt>Alamat IP</dt><dd class="mono" id="sys-ip">—</dd></div>
+              <div class="row"><dt>Baterai</dt><dd class="mono" id="sys-battery">—</dd></div>
+              <div class="row"><dt>Node</dt><dd class="mono" id="sys-node">—</dd></div>
+            </dl>
+          </section>
         </section>
 
-        <section class="panel">
-          <div class="panel-head">
-            <span class="panel-title">Sistem</span>
-            <span class="mono muted" id="refresh-note">tiap 5 detik</span>
-          </div>
-          <dl class="rows" id="system-rows">
-            <div class="row"><dt>Hostname</dt><dd class="mono" id="sys-host">—</dd></div>
-            <div class="row"><dt>Platform</dt><dd class="mono" id="sys-platform">—</dd></div>
-            <div class="row"><dt>Alamat IP</dt><dd class="mono" id="sys-ip">—</dd></div>
-            <div class="row"><dt>Baterai</dt><dd class="mono" id="sys-battery">—</dd></div>
-            <div class="row"><dt>Node</dt><dd class="mono" id="sys-node">—</dd></div>
-          </dl>
+        <section class="view hidden" id="view-aplikasi">
+          <section class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Aplikasi</span>
+              <button class="btn" id="apps-refresh" type="button">Muat ulang</button>
+            </div>
+            <div id="apps-list" class="cards"></div>
+          </section>
+        </section>
+
+        <section class="view hidden" id="view-ssh">
+          <section class="panel">
+            <div class="panel-head">
+              <span class="panel-title">SSH Server</span>
+              <span class="mono" id="ssh-state">—</span>
+            </div>
+            <div class="toolbar">
+              <button class="btn primary" id="ssh-start" type="button">Nyalakan</button>
+              <button class="btn" id="ssh-stop" type="button">Matikan</button>
+            </div>
+            <p class="muted mono" id="ssh-command">—</p>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Public key</span>
+              <span class="mono muted" id="ssh-key-count">0</span>
+            </div>
+            <div id="ssh-keys" class="rows"></div>
+            <form id="ssh-key-form" class="stack">
+              <div class="field">
+                <label for="ssh-key-input">Tambah public key</label>
+                <textarea id="ssh-key-input" rows="3" placeholder="ssh-ed25519 AAAA... nama@perangkat"></textarea>
+              </div>
+              <p class="error" id="ssh-error" role="alert"></p>
+              <button class="btn primary" type="submit">Simpan key</button>
+            </form>
+          </section>
+        </section>
+
+        <section class="view hidden" id="view-tunnel">
+          <section class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Tunnel publik</span>
+              <span class="mono" id="tunnel-state">—</span>
+            </div>
+            <dl class="rows">
+              <div class="row"><dt>Mode</dt><dd class="mono" id="tunnel-mode">—</dd></div>
+              <div class="row"><dt>URL</dt><dd class="mono" id="tunnel-url">—</dd></div>
+              <div class="row"><dt>PID</dt><dd class="mono" id="tunnel-pid">—</dd></div>
+            </dl>
+            <div class="toolbar">
+              <button class="btn primary" id="tunnel-start" type="button">Nyalakan</button>
+              <button class="btn" id="tunnel-stop" type="button">Matikan</button>
+            </div>
+            <p class="muted">
+              Named tunnel memakai domain sendiri. Panduan lengkap ada di
+              <a href="https://github.com/Whiziy/whizyhome/blob/main/docs/named-tunnel.md" target="_blank" rel="noopener">docs/named-tunnel.md</a>.
+            </p>
+          </section>
+        </section>
+
+        <section class="view hidden" id="view-proses">
+          <section class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Proses</span>
+              <button class="btn" id="proc-refresh" type="button">Muat ulang</button>
+            </div>
+            <div class="table-wrap">
+              <table class="table" id="proc-table">
+                <thead>
+                  <tr><th>PID</th><th>Nama</th><th>RSS</th><th>Status</th><th></th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+          <section class="panel">
+            <div class="panel-head"><span class="panel-title">Port mendengarkan</span></div>
+            <div class="table-wrap">
+              <table class="table" id="port-table">
+                <thead><tr><th>Alamat</th><th>Port</th><th>Keluarga</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <section class="view hidden" id="view-file">
+          <section class="panel">
+            <div class="panel-head">
+              <span class="panel-title">File</span>
+              <button class="btn" id="file-up" type="button">Naik satu folder</button>
+            </div>
+            <p class="mono muted" id="file-path">—</p>
+            <div class="table-wrap">
+              <table class="table" id="file-table">
+                <thead><tr><th>Nama</th><th>Jenis</th><th>Ukuran</th><th></th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
+          <section class="panel" id="file-editor-panel" hidden>
+            <div class="panel-head">
+              <span class="panel-title mono" id="file-editor-title">—</span>
+              <button class="btn ghost" id="file-editor-close" type="button">Tutup</button>
+            </div>
+            <textarea id="file-editor" rows="18" spellcheck="false"></textarea>
+            <p class="error" id="file-error" role="alert"></p>
+            <div class="toolbar">
+              <button class="btn primary" id="file-save" type="button">Simpan</button>
+            </div>
+          </section>
+        </section>
+
+        <section class="view hidden" id="view-terminal">
+          <section class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Terminal</span>
+              <span class="mono" id="term-state">terputus</span>
+            </div>
+            <pre class="terminal" id="term-output"></pre>
+            <form id="term-form" class="toolbar">
+              <input id="term-input" class="mono" type="text" placeholder="ls -la" autocomplete="off" />
+              <button class="btn primary" type="submit">Jalankan</button>
+            </form>
+          </section>
+        </section>
+
+        <section class="view hidden" id="view-operasional">
+          <section class="panel">
+            <div class="panel-head"><span class="panel-title">Versi</span></div>
+            <dl class="rows">
+              <div class="row"><dt>Versi</dt><dd class="mono" id="ops-version">—</dd></div>
+              <div class="row"><dt>Commit</dt><dd class="mono" id="ops-commit">—</dd></div>
+              <div class="row"><dt>Branch</dt><dd class="mono" id="ops-branch">—</dd></div>
+            </dl>
+            <div class="toolbar">
+              <button class="btn" id="ops-update" type="button">Tarik update dari git</button>
+            </div>
+            <p class="muted" id="ops-update-note"></p>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Backup</span>
+              <button class="btn" id="ops-backup" type="button">Buat backup</button>
+            </div>
+            <div id="ops-backups" class="rows"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <span class="panel-title">Audit log</span>
+              <button class="btn" id="audit-refresh" type="button">Muat ulang</button>
+            </div>
+            <div class="table-wrap">
+              <table class="table" id="audit-table">
+                <thead><tr><th>Waktu</th><th>Aksi</th><th>Detail</th><th>IP</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
         </section>
       </main>
     </div>
