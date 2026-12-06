@@ -16,7 +16,7 @@ import {
   recordFailure,
   verifyPassword,
 } from './src/auth.js';
-import { readSystemStatus } from './src/status.js';
+import { readSystemStatus, localIps } from './src/status.js';
 import { registerStatic } from './src/static.js';
 import { registerSshRoutes } from './src/routes/ssh.js';
 import { registerTunnelRoutes } from './src/routes/tunnel.js';
@@ -125,8 +125,21 @@ export function buildServer(config) {
 async function main() {
   const config = loadConfig();
   const app = buildServer(config);
-  await app.listen({ port: config.port, host: config.host });
-  console.log(`WhizyHome ${config.port} http://${config.host}:${config.port}`);
+  try {
+    await app.listen({ port: config.port, host: config.host });
+  } catch (error) {
+    if (error.code === 'EADDRINUSE') {
+      console.error(
+        `Port ${config.port} sudah dipakai proses lain. Hentikan proses itu dulu ` +
+          `(misalnya LenzNode), lalu jalankan ulang.`,
+      );
+      process.exit(1);
+    }
+    throw error;
+  }
+  const lan = localIps();
+  console.log(`WhizyHome ${config.port} http://127.0.0.1:${config.port}`);
+  for (const ip of lan) console.log(`           http://${ip}:${config.port}`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

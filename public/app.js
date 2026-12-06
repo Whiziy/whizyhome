@@ -129,9 +129,11 @@ async function loadStatus() {
   const plugged = data.batteryPlugged;
   const batteryNote =
     battery === null
-      ? plugged === true
-        ? 'tidak ada baterai, adaptor terpasang'
-        : 'tidak ada baterai di perangkat ini'
+      ? data.platform === 'android'
+        ? 'pasang Termux:API lalu: pkg install termux-api'
+        : plugged === true
+          ? 'tidak ada baterai, adaptor terpasang'
+          : 'tidak ada baterai di perangkat ini'
       : plugged
         ? `${battery}% · sedang diisi`
         : `${battery}%`;
@@ -190,9 +192,21 @@ async function loadApps() {
             'span',
             { class: 'app-tile-body' },
             el('span', { class: 'app-tile-title' }, item.title || item.name),
-            el('span', { class: 'app-tile-sub mono' }, `port ${item.port ?? '—'}`),
+            el(
+              'span',
+              { class: 'app-tile-sub mono' },
+              item.unsupported
+                ? 'tidak didukung di HP ini'
+                : item.installed
+                  ? `port ${item.port ?? '—'}`
+                  : `port ${item.port ?? '—'} · belum dipasang`,
+            ),
           ),
-          el('span', { class: `pill ${item.status === 'running' ? 'ok' : ''}` }, item.status),
+          el(
+            'span',
+            { class: `pill ${item.status === 'running' ? 'ok' : item.installed ? '' : 'warn'}` },
+            item.unsupported ? 'n/a' : item.status === 'running' ? 'jalan' : item.installed ? 'berhenti' : 'pasang',
+          ),
         ),
       ),
     );
@@ -246,10 +260,26 @@ function openAppDialog(item) {
   document.getElementById('app-stop').disabled = false;
   document.getElementById('app-stop').textContent = item.status === 'running' ? 'Stop (Hentikan)' : 'Jalankan';
   document.getElementById('app-stop').dataset.action = item.status === 'running' ? 'stop' : 'start';
+
+  const install = document.getElementById('app-install');
+  if (item.unsupported) {
+    install.disabled = true;
+    install.textContent = 'Tidak didukung';
+    install.classList.remove('primary');
+  } else {
+    install.disabled = Boolean(item.installed);
+    install.textContent = item.installed ? 'Sudah terpasang' : 'Pasang';
+    install.classList.toggle('primary', !item.installed);
+  }
+
+  document.getElementById('app-stop').disabled = Boolean(item.unsupported);
+
   dialog.showModal();
 }
 
 async function appAction(name, action) {
+  // Server sudah memasang otomatis kalau folder kerja belum ada, jadi klien
+  // cukup mengirim satu perintah dan menampilkan log kalau gagal.
   const label = action === 'start' ? 'menjalankan' : action === 'stop' ? 'menghentikan' : 'memasang';
   toast(`${label} ${name}…`);
   try {
@@ -259,6 +289,8 @@ async function appAction(name, action) {
     const fresh = apps.find((a) => a.name === name);
     if (action === 'start' && fresh && fresh.status === 'running') {
       toast(`${name} jalan di ${appUrlFor(fresh)}`);
+    } else if (action === 'install') {
+      toast(`${name} terpasang`);
     } else {
       toast(`${name}: ${action} selesai`);
     }
@@ -803,6 +835,10 @@ async function setupDashboard() {
   });
   document.getElementById('app-logs').addEventListener('click', () => {
     if (activeApp) appLogs(activeApp.name);
+  });
+  document.getElementById('app-install').addEventListener('click', async () => {
+    if (!activeApp) return;
+    await appAction(activeApp.name, 'install');
   });
   document.getElementById('proc-refresh').addEventListener('click', () => loadProc());
   document.getElementById('audit-refresh').addEventListener('click', () => loadAudit());

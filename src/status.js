@@ -117,22 +117,56 @@ function readWindowsBattery() {
 }
 
 function readLinuxBatteryState() {
-  for (const name of ['battery', 'BAT0', 'BAT1', 'BAT2']) {
+  for (const name of ['battery', 'BAT0', 'BAT1', 'BAT2', 'bms']) {
     const raw = readFile(`/sys/class/power_supply/${name}/capacity`).trim();
     if (!raw) continue;
     const status = readFile(`/sys/class/power_supply/${name}/status`).trim().toLowerCase();
     const value = Number(raw);
-    return { value: Number.isFinite(value) ? value : null, plugged: status === 'charging' || status === 'full' };
+    if (!Number.isFinite(value)) continue;
+    return { value, plugged: status === 'charging' || status === 'full' };
   }
-  return { value: null, plugged: null };
+  // Nama node beda-beda per perangkat, jadi sisir semua yang punya capacity.
+  for (const file of fs.globSync?.('/sys/class/power_supply/*/capacity') ?? []) {
+    const value = Number(readFile(file).trim());
+    if (!Number.isFinite(value)) continue;
+    const status = readFile(file.replace(/capacity$/, 'status')).trim().toLowerCase();
+    return { value, plugged: status === 'charging' || status === 'full' };
+  }
+  return readTermuxBattery();
 }
+
+/**
+ * Android tidak membuka /sys/class/power_supply untuk aplikasi biasa, jadi
+ * sysfs hampir selalu kosong di Termux. termux-api membaca lewat service sistem.
+ */
+function readTermuxBattery() {
+  try {
+    const out = execFileSync('termux-battery-status', [], { encoding: 'utf8', timeout: 4000 });
+    const data = JSON.parse(out);
+    const value = Number(data.percentage);
+    if (!Number.isFinite(value)) return { value: null, plugged: null };
+    const status = String(data.status || '').toUpperCase();
+    return { value, plugged: status === 'CHARGING' || status === 'FULL' };
+  } catch {
+    return { value: null, plugged: null };
+  }
+}
+
+let linuxBattery = { at: 0, value: null, plugged: null };
 
 export function readBatteryInfo(platform = process.platform) {
   if (platform === 'win32') {
     const { value, plugged } = readWindowsBattery();
     return { value, plugged };
   }
-  return readLinuxBatteryState();
+  // termux-battery-status adalah proses terpisah dan lambat; panel memanggil
+  // status tiap 5 detik, jadi hasilnya disimpan 30 detik.
+  if (Date.now() - linuxBattery.at < 30000) {
+    return { value: linuxBattery.value, plugged: linuxBattery.plugged };
+  }
+  const { value, plugged } = readLinuxBatteryState();
+  linuxBattery = { at: Date.now(), value, plugged };
+  return { value, plugged };
 }
 
 export function readBattery(platform = process.platform) {
@@ -147,8 +181,7 @@ export function readCpuTemp() {
   return null;
 }
 
-export function cpuModel() {
-  const cores = os.cpus();
+export function cpuModel() {  const cores = os.cpus();
   return cores.length ? cores[0].model.trim() : null;
 }
 

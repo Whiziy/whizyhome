@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 export const DEFAULTS = {
-  port: 8090,
+  port: 8080,
   host: '0.0.0.0',
   sshPort: 8022,
   tunnel: { mode: 'quick', hostname: null, credentialsFile: null },
@@ -22,6 +22,11 @@ export function loadConfig(env = process.env) {
   const file = path.join(home, 'config.json');
   let saved = {};
   if (fs.existsSync(file)) saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+
+  // 8090 dan 127.0.0.1 adalah default lama. Panel sekarang memakai 8080 dan
+  // mendengarkan semua interface, jadi nilai lama tidak boleh menahan upgrade.
+  if (saved.port === 8090) delete saved.port;
+  if (saved.host === '127.0.0.1') delete saved.host;
 
   const config = {
     ...DEFAULTS,

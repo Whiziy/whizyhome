@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { listApps, validateManifest } from '../src/apps.js';
+import { appCwd, appInstalled, listApps, validateManifest } from '../src/apps.js';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
 
@@ -40,4 +40,32 @@ test('listApps reads bundled manifests and reports them stopped', () => {
     assert.equal(app.status, 'stopped');
     assert.equal(app.pid, null);
   }
+});
+
+test('appInstalled follows installCheck instead of the work folder', () => {
+  const home = tempHome();
+  const manifest = {
+    name: 'demo',
+    cwd: '$WHIZY_HOME/apps/demo',
+    installCheck: '$WHIZY_HOME/apps/demo/node_modules/demo/cli.js',
+  };
+  fs.mkdirSync(appCwd(home, manifest), { recursive: true });
+  assert.equal(appInstalled(home, manifest), false);
+
+  fs.mkdirSync(path.dirname(path.resolve(home, 'apps/demo/node_modules/demo/cli.js')), { recursive: true });
+  fs.writeFileSync(path.resolve(home, 'apps/demo/node_modules/demo/cli.js'), '');
+  assert.equal(appInstalled(home, manifest), true);
+});
+
+test('appInstalled reports unsupported apps as not installed', () => {
+  const home = tempHome();
+  const manifest = { name: 'demo', cwd: home, unsupported: true };
+  assert.equal(appInstalled(home, manifest), false);
+});
+
+test('listApps marks immich as unsupported', () => {
+  const apps = listApps({ rootDir, home: tempHome() });
+  const immich = apps.find((app) => app.name === 'immich');
+  assert.equal(immich.unsupported, true);
+  assert.equal(immich.installed, false);
 });

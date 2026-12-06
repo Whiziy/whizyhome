@@ -9,7 +9,7 @@ export DEBIAN_FRONTEND=noninteractive
 
 APP_DIR="${WHIZY_APP_DIR:-$HOME/whizyhome}"
 HOME_DIR="${WHIZY_HOME:-$HOME/.whizyhome}"
-PORT="${WHIZY_PORT:-8090}"
+PORT="${WHIZY_PORT:-8080}"
 
 echo "== WhizyHome installer =="
 
@@ -132,6 +132,8 @@ else
   command -v curl >/dev/null 2>&1 || basics="$basics curl"
   command -v tar >/dev/null 2>&1 || basics="$basics tar"
   command -v xz >/dev/null 2>&1 || basics="$basics xz-utils"
+  # termux-api dipakai panel untuk membaca baterai; sysfs ditutup di Android.
+  command -v termux-battery-status >/dev/null 2>&1 || basics="$basics termux-api"
   if [ -n "$basics" ]; then
     echo ">> Memasang paket dasar:$basics"
     timeout 300 pkg install -y $basics >/dev/null 2>&1 || true
@@ -185,6 +187,20 @@ else
 
   echo "   Node $(node -v)"
   restore_extra_sources
+fi
+
+# Baterai di Android hanya bisa dibaca lewat Termux:API. Paketnya dipasang
+# terpisah dari perbaikan Node supaya tetap terpasang walau Node sudah sehat.
+if ! command -v termux-battery-status >/dev/null 2>&1; then
+  echo ">> Memasang termux-api (baterai)"
+  timeout 300 pkg install -y termux-api >/dev/null 2>&1 || true
+fi
+if command -v termux-battery-status >/dev/null 2>&1; then
+  if ! termux-battery-status >/dev/null 2>&1; then
+    echo "   termux-api terpasang. Pasang aplikasi Termux:API dari F-Droid agar baterai terbaca."
+  fi
+else
+  echo "   termux-api gagal dipasang. Baterai akan tampil 'tidak tersedia'."
 fi
 
 if ! command -v cloudflared >/dev/null 2>&1; then

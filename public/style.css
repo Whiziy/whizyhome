@@ -677,6 +677,12 @@ h1 {
   background: var(--ok);
 }
 
+.pill.warn {
+  color: var(--warn, #e0b25e);
+  border-color: rgba(224, 178, 94, 0.25);
+  background: rgba(224, 178, 94, 0.08);
+}
+
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));

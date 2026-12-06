@@ -13,7 +13,9 @@ cd ~/whizyhome
 bash scripts/install.sh
 ```
 
-Panel berjalan di `http://127.0.0.1:8090`. Login awal `admin` / `admin123`, ganti segera dari menu **Ganti password** di dashboard.
+Panel berjalan di `http://127.0.0.1:8080`, dan juga bisa dibuka dari HP lain di WiFi yang sama lewat alamat IP HP: `http://<ip-hp>:8080`. Installer mencetak alamat IP-nya di akhir. Login awal `admin` / `admin123`, ganti segera dari menu **Ganti password** di dashboard.
+
+Untuk membaca baterai di HP, pasang aplikasi **Termux:API** dari F-Droid. Installer memasang paket `termux-api`; tanpa aplikasinya status baterai tampil "tidak tersedia".
 
 Perintah harian:
 

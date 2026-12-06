@@ -4,8 +4,9 @@
   "title": "Nextcloud",
   "description": "Penyimpanan cloud pribadi: sinkron file, kalender, kontak.",
   "port": 8088,
-  "install": "pkg install -y php php-sqlite3",
-  "start": "php -S 0.0.0.0:8088 -t \"$WHIZY_HOME/apps/nextcloud\"",
+  "install": "pkg install -y php php-sqlite3 && mkdir -p \"$WHIZY_HOME/apps/nextcloud\"",
+  "installCheck": "$PREFIX/bin/php",
+  "start": "mkdir -p \"$WHIZY_HOME/apps/nextcloud\" && php -S 0.0.0.0:8088 -t \"$WHIZY_HOME/apps/nextcloud\"",
   "cwd": "$WHIZY_HOME/apps/nextcloud",
   "healthUrl": "http://127.0.0.1:8088/status.php"
 }

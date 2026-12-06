@@ -59,6 +59,38 @@ function alive(pid) {
   }
 }
 
+/**
+ * Env yang dipakai saat mengganti `$VAR` di manifest. `PREFIX` tidak selalu
+ * diwariskan saat panel dijalankan lewat nohup, jadi nilainya diisi sendiri.
+ */
+function manifestEnv(home, extra = {}) {
+  const env = { ...process.env, WHIZY_HOME: home, ...extra };
+  // PREFIX diisi Termux, tapi tidak selalu terwarisi saat panel dijalankan
+  // lewat nohup. Tanpa ini `$PREFIX/bin/php` jadi path aneh.
+  if (!env.PREFIX && process.platform !== 'win32') {
+    env.PREFIX = '/data/data/com.termux/files/usr';
+  }
+  return env;
+}
+
+export function appCwd(home, manifest) {
+  return path.resolve(expandVars(manifest.cwd || home, manifestEnv(home)));
+}
+
+/**
+ * Folder kerja dibuat saat install, jadi folder yang ada belum tentu berarti
+ * paketnya benar-benar terpasang. Manifest boleh menunjuk file penanda lewat
+ * `installCheck`.
+ */
+export function appInstalled(home, manifest) {
+  if (manifest.unsupported) return false;
+  const env = manifestEnv(home);
+  const target = manifest.installCheck
+    ? path.resolve(expandVars(manifest.installCheck, env))
+    : appCwd(home, manifest);
+  return fs.existsSync(target);
+}
+
 export function listApps({ rootDir, home }) {
   return loadManifests(rootDir).map((manifest) => {
     let pid = null;
@@ -77,6 +109,8 @@ export function listApps({ rootDir, home }) {
       version: manifest.version || null,
       credentials: manifest.credentials || null,
       url: manifest.url || null,
+      unsupported: Boolean(manifest.unsupported),
+      installed: appInstalled(home, manifest),
       status: alive(pid) ? 'running' : 'stopped',
       pid: alive(pid) ? pid : null,
     };
@@ -107,12 +141,12 @@ export function startApp({ rootDir, home }, name) {
     if (alive(pid)) return { ok: true, pid, already: true };
   } catch {}
 
-  const env = { ...process.env, WHIZY_HOME: home, ...(manifest.env || {}) };
+  const env = manifestEnv(home, manifest.env || {});
   const command = expandVars(manifest.start, env);
-  const cwd = path.resolve(expandVars(manifest.cwd || home, env));
+  const cwd = appCwd(home, manifest);
 
   if (!fs.existsSync(cwd)) {
-    throw new Error(`Folder kerja ${cwd} belum ada. Jalankan install dulu.`);
+    throw new Error(`Folder kerja ${cwd} belum ada. Klik Pasang untuk aplikasi ${name}.`);
   }
 
   const logFile = path.join(home, 'logs', `${name}.log`);
@@ -154,8 +188,12 @@ export function installApp({ rootDir, home }, name, { timeoutMs = 600000 } = {})
       reject(new Error(`Aplikasi ${name} tidak ditemukan`));
       return;
     }
+    if (manifest.unsupported) {
+      reject(new Error(manifest.install || `Aplikasi ${name} tidak didukung di Termux`));
+      return;
+    }
 
-    const env = { ...process.env, WHIZY_HOME: home, ...(manifest.env || {}) };
+    const env = manifestEnv(home, manifest.env || {});
     const cwd = path.resolve(expandVars(manifest.cwd || home, env));
     fs.mkdirSync(cwd, { recursive: true });
 

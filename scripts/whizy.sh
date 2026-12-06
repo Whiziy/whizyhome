@@ -6,7 +6,9 @@ APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 HOME_DIR="${WHIZY_HOME:-$HOME/.whizyhome}"
 PID_FILE="$HOME_DIR/panel.pid"
 LOG_FILE="$HOME_DIR/logs/panel.log"
-PORT="${WHIZY_PORT:-8090}"
+PORT="${WHIZY_PORT:-8080}"
+# Panel harus bisa dibuka dari HP lain di WiFi yang sama, bukan cuma localhost.
+HOST="${WHIZY_HOST:-0.0.0.0}"
 
 mkdir -p "$HOME_DIR/logs"
 
@@ -28,12 +30,14 @@ start() {
     return 1
   fi
   cd "$APP_DIR" || return 1
-  WHIZY_HOME="$HOME_DIR" WHIZY_PORT="$PORT" nohup node server.js >>"$LOG_FILE" 2>&1 &
+  WHIZY_HOME="$HOME_DIR" WHIZY_PORT="$PORT" WHIZY_HOST="$HOST" nohup node server.js >>"$LOG_FILE" 2>&1 &
   echo $! >"$PID_FILE"
   chmod 600 "$PID_FILE"
   sleep 2
   if alive; then
     echo "Panel berjalan di http://127.0.0.1:$PORT (PID $(cat "$PID_FILE"))"
+    lan_ip="$(ip -4 addr show 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | grep -v '^127\.' | head -n 1)"
+    [ -n "$lan_ip" ] && echo "Panel WiFi   di http://$lan_ip:$PORT"
     return 0
   fi
   echo "Panel gagal start. Cek $LOG_FILE" >&2
