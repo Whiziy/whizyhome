@@ -41,12 +41,18 @@ object RuntimeInstaller {
     fun usr(context: Context) = File(root(context), "prefix/usr")
     fun home(context: Context) = File(root(context), "prefix/home")
     fun cache(context: Context) = File(root(context), "cache")
-    private fun panelDir(context: Context) = File(home(context), "whizyhome")
+    fun panelDir(context: Context) = File(home(context), "whizyhome")
 
     fun isInstalled(context: Context): Boolean =
         File(usr(context), "bin/node").exists() &&
-            File(panelDir(context), "server.js").exists() &&
-            File(panelDir(context), "node_modules/fastify/package.json").exists()
+            File(panelDir(context), "server.js").exists()
+
+    /** Lengkapi dependensi panel kalau belum ada. Aman dipanggil berulang. */
+    fun repair(context: Context) {
+        val dir = panelDir(context)
+        if (!File(dir, "server.js").exists()) return
+        ensureDeps(context, dir)
+    }
 
     fun loadLock(context: Context): RuntimeLock {
         val raw = context.assets.open("runtime.lock.json").bufferedReader().use { it.readText() }
@@ -282,16 +288,22 @@ object RuntimeInstaller {
     /**
      * Kode panel di GitHub tidak membawa node_modules. Dependensi runtime
      * (fastify, ws) dibundel di APK sebagai assets/deps.zip.
+     *
+     * Dipanggil juga oleh PanelService sebelum menyalakan panel, jadi
+     * instalasi lama yang belum punya node_modules ikut sembuh sendiri.
      */
-    private fun ensureDeps(context: Context, target: File) {
+    fun ensureDeps(context: Context, target: File) {
         val marker = File(target, "node_modules/fastify/package.json")
         if (marker.exists()) return
+        target.mkdirs()
         context.assets.open("deps.zip").use { raw ->
             ZipInputStream(raw.buffered()).use { input ->
                 while (true) {
                     val entry = input.nextEntry ?: break
-                    val name = entry.name
-                    if (name.isEmpty() || entry.isDirectory) continue
+                    if (entry.isDirectory) continue
+                    // Zip lama buatan Windows bisa memakai backslash.
+                    val name = entry.name.replace('\\', '/')
+                    if (name.isEmpty()) continue
                     val file = File(target, name)
                     file.parentFile?.mkdirs()
                     FileOutputStream(file).use { output -> input.copyTo(output) }

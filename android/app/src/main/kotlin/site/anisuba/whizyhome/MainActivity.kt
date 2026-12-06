@@ -35,6 +35,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var logView: TextView
 
     private var installing = false
+    private var webLoaded = false
+    private var ticker: Runnable? = null
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -97,19 +100,43 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshState()
+        startTicker()
+    }
+
+    override fun onPause() {
+        stopTicker()
+        super.onPause()
+    }
+
+    /** Panel bisa mati sendiri; status di layar harus ikut berubah. */
+    private fun startTicker() {
+        stopTicker()
+        val runnable = object : Runnable {
+            override fun run() {
+                if (!installing) refreshState()
+                handler.postDelayed(this, 2500)
+            }
+        }
+        ticker = runnable
+        handler.postDelayed(runnable, 2500)
+    }
+
+    private fun stopTicker() {
+        ticker?.let { handler.removeCallbacks(it) }
+        ticker = null
     }
 
     private fun refreshState() {
         val installed = RuntimeInstaller.isInstalled(this)
-        installNote.text = if (installed) {
-            "Runtime terpasang."
+        if (installed) {
+            installNote.text = "Runtime terpasang."
         } else {
-            "Runtime belum terpasang. Dibutuhkan sekitar 50 MB unduhan."
+            installNote.text = missingRuntime()
         }
         installButton.isEnabled = !installed && !installing
         installButton.text = if (installed) "Runtime siap" else "Pasang runtime"
 
-        startButton.isEnabled = installed
+        startButton.isEnabled = installed && !installing
         stopButton.isEnabled = PanelService.running
 
         if (PanelService.running) {
@@ -119,10 +146,27 @@ class MainActivity : AppCompatActivity() {
             showWeb(port)
         } else {
             statusPill.text = "berhenti"
+            webLoaded = false
             webView.visibility = View.GONE
             controlPanel.visibility = View.VISIBLE
         }
         refreshLog()
+    }
+
+    /** Sebut file mana yang kurang supaya tidak bingung "belum terpasang". */
+    private fun missingRuntime(): String {
+        val usr = RuntimeInstaller.usr(this)
+        val panel = RuntimeInstaller.panelDir(this)
+        val missing = buildList {
+            if (!java.io.File(usr, "bin/node").exists()) add("node")
+            if (!java.io.File(panel, "server.js").exists()) add("kode panel")
+            if (!java.io.File(panel, "node_modules/fastify/package.json").exists()) add("dependensi")
+        }
+        return if (missing.isEmpty()) {
+            "Runtime belum terpasang."
+        } else {
+            "Runtime belum terpasang. Kurang: ${missing.joinToString(", ")}."
+        }
     }
 
     private fun currentPort(): Int {
@@ -184,6 +228,7 @@ class MainActivity : AppCompatActivity() {
             .putInt(PanelService.KEY_PORT, port)
             .apply()
 
+        statusPill.text = "menyalakan…"
         val intent = Intent(this, PanelService::class.java).apply {
             action = PanelService.ACTION_START
             putExtra(PanelService.EXTRA_PORT, port)
@@ -191,41 +236,77 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
 
         executor.execute {
-            waitForPanel(port)
-            runOnUiThread { refreshState() }
+            // repair() mengekstrak ribuan file; jangan di main thread.
+            try {
+                RuntimeInstaller.repair(this)
+            } catch (_: Exception) {
+            }
+            val up = waitForPanel(port)
+            runOnUiThread {
+                if (up) {
+                    refreshState()
+                } else {
+                    statusPill.text = "gagal"
+                    Toast.makeText(this, "Panel tidak merespons. Cek log di bawah.", Toast.LENGTH_LONG).show()
+                    refreshState()
+                }
+            }
         }
     }
 
     private fun stopPanel() {
-        startService(Intent(this, PanelService::class.java).apply { action = PanelService.ACTION_STOP })
+        stopButton.isEnabled = false
+        statusPill.text = "menghentikan…"
+        try {
+            // startService, bukan startForegroundService: ACTION_STOP tidak
+            // memanggil startForeground() dan Android 12+ akan membunuh app.
+            startService(Intent(this, PanelService::class.java).apply { action = PanelService.ACTION_STOP })
+        } catch (error: Exception) {
+            Toast.makeText(this, "Gagal menghentikan: ${error.message}", Toast.LENGTH_LONG).show()
+        }
+
         executor.execute {
-            Thread.sleep(600)
-            runOnUiThread { refreshState() }
+            // Tunggu proses benar-benar mati, jangan cuma tidur 600 ms.
+            var waited = 0
+            while (PanelService.running && waited < 4000) {
+                Thread.sleep(200)
+                waited += 200
+            }
+            runOnUiThread {
+                if (PanelService.running) {
+                    Toast.makeText(this, "Panel masih berjalan. Coba lagi.", Toast.LENGTH_LONG).show()
+                }
+                refreshState()
+            }
         }
     }
 
-    private fun waitForPanel(port: Int) {
+    private fun waitForPanel(port: Int): Boolean {
         repeat(60) {
             try {
                 val connection = java.net.URL("http://127.0.0.1:$port/api/health").openConnection() as java.net.HttpURLConnection
                 connection.connectTimeout = 500
                 connection.readTimeout = 500
-                if (connection.responseCode == 200) {
-                    connection.disconnect()
-                    return
-                }
+                val code = connection.responseCode
                 connection.disconnect()
+                if (code == 200) return true
             } catch (_: Exception) {
             }
             Thread.sleep(500)
         }
+        return false
     }
 
     private fun showWeb(port: Int) {
         controlPanel.visibility = View.GONE
         webView.visibility = View.VISIBLE
         val url = "http://127.0.0.1:$port/"
-        if (webView.url != url) webView.loadUrl(url)
+        // Jangan reload tiap tick: user sudah pindah ke /login.html atau
+        // halaman lain, memuat ulang root akan melempar mereka keluar.
+        if (!webLoaded) {
+            webLoaded = true
+            webView.loadUrl(url)
+        }
     }
 
     private fun refreshLog() {
@@ -246,6 +327,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        stopTicker()
         executor.shutdownNow()
         super.onDestroy()
     }

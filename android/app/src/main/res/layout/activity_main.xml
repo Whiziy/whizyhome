@@ -76,7 +76,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Panel berjalan di 127.0.0.1 dan hanya bisa dibuka dari HP ini. Pakai menu Tunnel di panel untuk akses dari luar."
+                    android:text="Panel berjalan di HP ini dan bisa dibuka dari HP lain di WiFi yang sama. Alamat IP tampil di kanan atas setelah panel menyala."
                     android:textColor="@color/muted"
                     android:textSize="13sp" />
 

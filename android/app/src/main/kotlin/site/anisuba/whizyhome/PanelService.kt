@@ -55,6 +55,12 @@ class PanelService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onCreate() {
+        super.onCreate()
+        // Service bisa dibuat ulang Android setelah dibunuh; node mungkin masih hidup.
+        if (findPanelPids().isNotEmpty()) running = true
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
@@ -65,7 +71,10 @@ class PanelService : Service() {
             ACTION_START -> {
                 val port = intent.getIntExtra(EXTRA_PORT, 8090)
                 startForeground(NOTIFICATION_ID, buildNotification(port))
-                if (process == null) startPanel(port)
+                // repair() mengekstrak ~2100 file; jangan di main thread.
+                Thread {
+                    if (process == null) startPanel(port)
+                }.start()
                 return START_STICKY
             }
         }
@@ -85,6 +94,14 @@ class PanelService : Service() {
         if (!node.exists() || !server.exists()) {
             append("runtime belum lengkap: ${node.path} / ${server.path}")
             return
+        }
+
+        // Dependensi panel bisa hilang pada instalasi lama. Lengkapi diam-diam
+        // supaya panel tidak mati dengan ERR_MODULE_NOT_FOUND.
+        try {
+            RuntimeInstaller.repair(this)
+        } catch (error: Exception) {
+            append("gagal menyiapkan dependensi: ${error.message}")
         }
 
         val command = listOf(
@@ -110,6 +127,17 @@ class PanelService : Service() {
 
         val log = logFile(this)
         if (log.exists() && log.length() > 1_000_000) log.delete()
+
+        // Sisa proses dari service yang di-recreate Android: matikan dulu,
+        // kalau tidak port 8090 sudah dipakai dan panel baru langsung mati.
+        val stale = findPanelPids()
+        if (stale.isNotEmpty()) {
+            append("--- mematikan panel lama: ${stale.joinToString()} ---")
+            for (pid in stale) killPid(pid, force = false)
+            Thread.sleep(1200)
+            for (pid in findPanelPids()) killPid(pid, force = true)
+        }
+
         append("--- mulai panel port $port ---")
 
         try {
@@ -151,11 +179,45 @@ class PanelService : Service() {
         process?.let { child ->
             child.destroy()
             Thread {
-                Thread.sleep(1500)
+                Thread.sleep(1200)
                 if (child.isAlive) child.destroyForcibly()
             }.start()
         }
+        // Service bisa dibuat ulang Android; `process` null padahal node masih hidup.
+        val pids = findPanelPids()
+        for (pid in pids) killPid(pid, force = false)
+        Thread {
+            Thread.sleep(1200)
+            for (pid in findPanelPids()) killPid(pid, force = true)
+        }.start()
         process = null
+    }
+
+    /** Cari proses node panel lewat /proc, tanpa butuh pid dari Process. */
+    private fun findPanelPids(): List<Int> {
+        val uid = android.os.Process.myUid()
+        val result = ArrayList<Int>()
+        val procs = File("/proc").listFiles() ?: return result
+        for (dir in procs) {
+            val pid = dir.name.toIntOrNull() ?: continue
+            if (pid == android.os.Process.myPid()) continue
+            try {
+                val cmdline = File(dir, "cmdline").readText().replace('\u0000', ' ')
+                if (!cmdline.contains("whizyhome/server.js")) continue
+                val status = File(dir, "status").readText()
+                if (!status.contains("Uid:\t$uid")) continue
+                result.add(pid)
+            } catch (_: Exception) {
+            }
+        }
+        return result
+    }
+
+    private fun killPid(pid: Int, force: Boolean) {
+        try {
+            android.os.Process.sendSignal(pid, if (force) android.os.Process.SIGNAL_KILL else 15)
+        } catch (_: Exception) {
+        }
     }
 
     private fun buildNotification(port: Int): Notification {
