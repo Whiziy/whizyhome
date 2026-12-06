@@ -3,20 +3,30 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Masuk — WhizyHome</title>
+    <meta name="theme-color" content="#0a0b0d" />
+    <title>Masuk - WhizyHome</title>
+    <link rel="icon" href="/favicon.png" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
     <main class="auth">
       <section class="auth-side">
-        <div class="brand">
-          <span class="brand-mark">W</span>
-          <span class="brand-name">WhizyHome</span>
-        </div>
+        <a class="brand" href="/">
+          <span class="brand-mark" aria-hidden="true">
+            <img src="/icon-64.png" alt="" width="20" height="20" />
+          </span>
+          <span class="brand-name">Whizy<span>Home</span></span>
+        </a>
+
         <div class="auth-copy">
+          <span class="kicker">Panel home server</span>
           <h2>Satu panel untuk server yang ada di saku Anda</h2>
           <p>Kelola SSH, tunnel, dan aplikasi dari browser. Berjalan di Android tanpa root.</p>
         </div>
+
         <div class="auth-facts">
           <span class="mono" id="fact-host">memuat host…</span>
           <span class="mono">versi panel 0.1.0</span>
@@ -25,30 +35,32 @@
 
       <section class="auth-form-wrap">
         <form class="auth-form" id="login-form" autocomplete="on">
-          <div>
-            <h1>Masuk</h1>
-            <p class="sub">Gunakan akun admin panel ini.</p>
-          </div>
+          <h1>Masuk</h1>
+          <p class="sub">Gunakan akun admin panel ini.</p>
 
-          <div class="field">
-            <label for="username">Username</label>
-            <input id="username" name="username" type="text" autocomplete="username" value="admin" required />
-          </div>
+          <label class="field">
+            <span>Username</span>
+            <input id="username" name="username" value="admin" autocomplete="username" required />
+          </label>
 
-          <div class="field">
-            <label for="password">Password</label>
+          <label class="field">
+            <span>Password</span>
             <input id="password" name="password" type="password" autocomplete="current-password" required />
-          </div>
+          </label>
 
-          <p class="error" id="login-error" role="alert"></p>
+          <p class="error" id="login-error"></p>
 
-          <button class="btn primary" type="submit" id="login-submit">Masuk</button>
-          <p class="muted" style="font-size: 12px; margin: 0">
-            Kredensial awal <span class="mono">admin / admin123</span>. Ganti setelah masuk.
-          </p>
+          <button class="btn primary" id="login-submit" type="submit">Masuk</button>
+
+          <p class="muted small">Kredensial awal admin / admin123. Ganti setelah masuk.</p>
         </form>
       </section>
     </main>
+
     <script src="/app.js"></script>
+    <script>
+      const factNode = document.getElementById('fact-host');
+      if (factNode) factNode.textContent = location.host;
+    </script>
   </body>
 </html>

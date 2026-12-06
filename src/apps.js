@@ -61,6 +61,11 @@ export function listApps({ rootDir, home }) {
       description: manifest.description || '',
       port: manifest.port,
       healthUrl: manifest.healthUrl || null,
+      icon: manifest.icon || null,
+      color: manifest.color || null,
+      version: manifest.version || null,
+      credentials: manifest.credentials || null,
+      url: manifest.url || null,
       status: alive(pid) ? 'running' : 'stopped',
       pid: alive(pid) ? pid : null,
     };

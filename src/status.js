@@ -85,6 +85,7 @@ export function readSystemStatus(home) {
     arch: os.arch(),
     uptime: Math.round(os.uptime()),
     loadavg: os.loadavg(),
+    cores: os.cpus().length,
     cpuPercent: percent,
     memory: readMemory(),
     disk: diskUsage(home),

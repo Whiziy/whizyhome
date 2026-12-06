@@ -98,20 +98,53 @@ function setupLogin() {
 async function loadStatus() {
   const data = await api('/api/status');
 
-  setText('mem-value', `${bytes(data.memory.used)} / ${bytes(data.memory.total)}`);
-  document.getElementById('mem-meter').style.width = `${percent(data.memory.used, data.memory.total)}%`;
-  setText('disk-value', `${bytes(data.disk.used)} / ${bytes(data.disk.total)}`);
-  document.getElementById('disk-meter').style.width = `${percent(data.disk.used, data.disk.total)}%`;
-  setText('cpu-value', `${data.cpuPercent}%`);
-  document.getElementById('cpu-meter').style.width = `${data.cpuPercent}%`;
+  const memPct = percent(data.memory.used, data.memory.total);
+  const diskPct = percent(data.disk.used, data.disk.total);
+  const cpuPct = Math.min(100, Math.round(data.cpuPercent));
+  const free = Math.max(0, data.disk.total - data.disk.used);
+  const load = Array.isArray(data.loadavg) ? data.loadavg[0] : 0;
+  const battery = data.battery;
+
+  // stat row
+  setText('cpu-value', `${cpuPct}%`);
+  setText('cpu-pct', `${data.cores || '—'} core`);
+  setText('cpu-sub', `load ${Number(load).toFixed(2)} · ${data.arch}`);
+  document.getElementById('cpu-meter').style.width = `${cpuPct}%`;
+
+  setText('mem-value', bytes(data.memory.used));
+  setText('mem-pct', `${memPct}%`);
+  setText('mem-sub', `dari ${bytes(data.memory.total)}`);
+  document.getElementById('mem-meter').style.width = `${memPct}%`;
+
+  setText('disk-value', `${bytes(free)} bebas`);
+  setText('disk-pct', `${diskPct}%`);
+  setText('disk-sub', `dari ${bytes(data.disk.total)}`);
+  document.getElementById('disk-meter').style.width = `${diskPct}%`;
+
   setText('uptime-value', duration(data.uptime));
+  setText('uptime-sub', `node ${data.node}`);
+
+  // battery detail
+  setText('battery-value', battery === null ? 'tidak tersedia' : `${battery}%`);
+  setText('battery-pct', battery === null ? '—' : `${battery}%`);
+  const batteryMeter = document.getElementById('battery-meter');
+  if (batteryMeter) batteryMeter.style.width = battery === null ? '0%' : `${battery}%`;
+
+  // baterai mini grid
+  setText('sys-host', data.hostname);
+  setText('spec-platform', data.platform || '—');
+  setText('spec-load', Array.isArray(data.loadavg) ? data.loadavg.map((n) => Number(n).toFixed(2)).join(' · ') : '—');
+  setText('spec-ip', data.ips.length ? data.ips.join(', ') : 'tidak ada');
+
+  // sistem mini grid
+  setText('spec-cpu-model', `${data.platform} ${data.arch}`);
+  setText('sys-arch', data.arch || '—');
+  setText('sys-node-2', data.node);
+  setText('sys-platform-2', data.platform || '—');
+  setText('sys-cores', `${data.cores || '—'} core`);
+  setText('sys-uptime', duration(data.uptime));
 
   setText('host-line', `${data.hostname} · ${data.platform}/${data.arch}`);
-  setText('sys-host', data.hostname);
-  setText('sys-platform', `${data.platform} ${data.arch}`);
-  setText('sys-ip', data.ips.length ? data.ips.join(', ') : 'tidak ada');
-  setText('sys-battery', data.battery === null ? 'tidak tersedia' : `${data.battery}%`);
-  setText('sys-node', data.node);
   setText('refresh-note', `diperbarui ${new Date().toLocaleTimeString('id-ID')}`);
 }
 
