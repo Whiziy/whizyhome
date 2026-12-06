@@ -60,66 +60,91 @@ restore_extra_sources() {
   apt_stash=""
 }
 
+APT_OPTS="-o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=1"
+APT_LOG="$PREFIX/tmp/whizy-apt.log"
+
+# Mirror yang menggantung membuat apt menunggu tanpa batas. Beri batas waktu
+# dan tampilkan baris terakhir supaya installer tidak diam berjam-jam.
+apt_run() {
+  mkdir -p "$PREFIX/tmp" 2>/dev/null || true
+  timeout 240 apt-get $APT_OPTS "$@" >"$APT_LOG" 2>&1
+  local code=$?
+  if [ "$code" -ne 0 ]; then
+    tail -n 3 "$APT_LOG" 2>/dev/null | sed 's/^/   /'
+  fi
+  return "$code"
+}
+
 apt_update() {
-  apt-get update -y >/dev/null 2>&1 && return 0
+  apt_run update && return 0
   disable_extra_sources
-  apt-get update -y >/dev/null 2>&1 || pkg update -y >/dev/null 2>&1 || true
+  apt_run update || true
+}
+
+# Perintah paket lain bisa menggantung di mirror lambat. Batasi juga.
+pkg_limited() {
+  timeout 300 "$@" >/dev/null 2>&1
 }
 
 # Mirror pihak ketiga sering tertinggal beberapa versi dari paket node-nya,
 # sehingga node minta libicu.so.79 sementara mirror masih punya versi lama.
-# Ganti ke repo resmi Termux kalau sumbernya bukan repo resmi.
+# Coba repo resmi, tapi kembalikan mirror lama kalau tidak terjangkau.
 repair_sources() {
   local list="$PREFIX/etc/apt/sources.list"
   [ -f "$list" ] || return 0
   grep -q 'packages\.termux\.dev/apt/termux-main' "$list" && return 0
-  echo "   mengganti mirror ke packages.termux.dev"
+  echo "   mencoba mirror resmi packages.termux.dev"
   cp -f "$list" "$list.bak" 2>/dev/null || true
   printf '%s\n' 'deb https://packages.termux.dev/apt/termux-main stable main' >"$list"
+  if apt_update; then
+    echo "   mirror resmi siap"
+    return 0
+  fi
+  echo "   mirror resmi tidak terjangkau, kembali ke mirror sebelumnya"
+  [ -f "$list.bak" ] && cp -f "$list.bak" "$list"
   apt_update
 }
 
 echo ">> Menyegarkan daftar paket"
 # Tanpa full-upgrade: upgrade borongan menaikkan libc++ sementara node masih
 # menempel ABI lama, dan node langsung mati dengan "cannot locate symbol".
-dpkg --configure -a >/dev/null 2>&1 || true
+timeout 120 dpkg --configure -a >/dev/null 2>&1 || true
 apt_update
-apt-get -f install -y >/dev/null 2>&1 || true
+timeout 240 apt-get $APT_OPTS -f install -y >/dev/null 2>&1 || true
 
 echo ">> Memasang paket dasar"
-pkg install -y openssh git curl tar xz-utils >/dev/null 2>&1 || true
+timeout 300 pkg install -y openssh git curl tar xz-utils >/dev/null 2>&1 || true
 
 if ! node_ok; then
   echo ">> Memasang Node.js"
-  pkg install -y nodejs-lts >/dev/null 2>&1 || pkg install -y nodejs >/dev/null 2>&1 || true
+  timeout 300 pkg install -y nodejs-lts >/dev/null 2>&1 || timeout 300 pkg install -y nodejs >/dev/null 2>&1 || true
 fi
 
 if ! node_ok; then
   echo ">> Node.js tidak bisa jalan, memperbaiki paket node dan library-nya"
   missing_libs | sed 's/^/   library hilang: /'
-  # Ada dua jenis kerusakan: libc++ (cannot locate symbol, paket node dan
-  # libc++ tidak seversi) dan ICU (libicui18n.so.NN not found, mirror tertinggal).
-  # Keduanya hanya sembuh kalau paket node dipasang ulang bersama dependency-nya
-  # dari repo yang versinya cocok.
+  # Dua jenis kerusakan: libc++ (cannot locate symbol) dan ICU (libicui18n.so.NN
+  # not found). Keduanya sembuh hanya kalau paket node dipasang ulang bersama
+  # dependency-nya dari repo yang versinya cocok.
   repair_sources
-  pkg remove -y nodejs nodejs-lts >/dev/null 2>&1 || true
-  apt-get install --reinstall -y libc++ >/dev/null 2>&1 || true
+  timeout 120 pkg remove -y nodejs nodejs-lts >/dev/null 2>&1 || true
+  timeout 240 apt-get $APT_OPTS install --reinstall -y libc++ >/dev/null 2>&1 || true
   apt_update
   # Upgrade, bukan reinstall: kalau mirror basi, versi lama libicu tidak akan
   # pernah memenuhi soname yang diminta node baru.
-  pkg upgrade -y libicu >/dev/null 2>&1 || apt-get install -y libicu >/dev/null 2>&1 || true
-  apt-get -f install -y >/dev/null 2>&1 || true
-  dpkg --configure -a >/dev/null 2>&1 || true
+  timeout 300 pkg upgrade -y libicu >/dev/null 2>&1 || timeout 240 apt-get $APT_OPTS install -y libicu >/dev/null 2>&1 || true
+  timeout 240 apt-get $APT_OPTS -f install -y >/dev/null 2>&1 || true
+  timeout 120 dpkg --configure -a >/dev/null 2>&1 || true
   for candidate in nodejs-lts nodejs; do
-    pkg install -y "$candidate" >/dev/null 2>&1 && node_ok && break
+    timeout 300 pkg install -y "$candidate" >/dev/null 2>&1 && node_ok && break
   done
-  # Masih gagal: paksa satu putaran lagi dengan repo resmi dan dependency penuh.
+  # Masih gagal: paksa satu putaran lagi dengan dependency penuh.
   if ! node_ok; then
     repair_sources
-    apt-get install -y --reinstall libicu libc++ >/dev/null 2>&1 || true
-    apt-get install -y nodejs-lts >/dev/null 2>&1 || apt-get install -y nodejs >/dev/null 2>&1 || true
-    apt-get -f install -y >/dev/null 2>&1 || true
-    dpkg --configure -a >/dev/null 2>&1 || true
+    timeout 240 apt-get $APT_OPTS install -y --reinstall libicu libc++ >/dev/null 2>&1 || true
+    timeout 300 apt-get $APT_OPTS install -y nodejs-lts >/dev/null 2>&1 || timeout 300 apt-get $APT_OPTS install -y nodejs >/dev/null 2>&1 || true
+    timeout 240 apt-get $APT_OPTS -f install -y >/dev/null 2>&1 || true
+    timeout 120 dpkg --configure -a >/dev/null 2>&1 || true
   fi
 fi
 
@@ -142,21 +167,21 @@ restore_extra_sources
 
 if ! command -v cloudflared >/dev/null 2>&1; then
   echo ">> Memasang cloudflared (tunnel publik)"
-  pkg install -y cloudflared >/dev/null 2>&1 || true
+  timeout 300 pkg install -y cloudflared >/dev/null 2>&1 || true
 fi
 
 if ! command -v cloudflared >/dev/null 2>&1; then
   # Repo Termux tidak selalu punya paketnya. Ambil rilis resmi Cloudflare.
   case "$(uname -m)" in
-    aarch64|arm64*) cf_arch=arm64 ;;
-    armv7*|armv8l|arm*) cf_arch=arm ;;
-    x86_64|amd64) cf_arch=amd64 ;;
-    i*86) cf_arch=386 ;;
-    *) cf_arch=arm ;;
+    aarch64|arm64*) cf_target="linux-arm64" ;;
+    armv7*|armv8l|arm*) cf_target="linux-arm" ;;
+    x86_64|amd64) cf_target="linux-amd64" ;;
+    i*86) cf_target="linux-386" ;;
+    *) cf_target="linux-arm" ;;
   esac
-  echo "   unduh cloudflared-linux-$cf_arch"
-  curl -fsSL -o "$PREFIX/bin/cloudflared" \
-    "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$cf_arch" \
+  echo "   unduh cloudflared $cf_target"
+  curl -fsSL --connect-timeout 20 --max-time 180 -o "$PREFIX/bin/cloudflared" \
+    "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-$cf_target" \
     >/dev/null 2>&1 || rm -f "$PREFIX/bin/cloudflared"
   if [ -s "$PREFIX/bin/cloudflared" ]; then
     chmod +x "$PREFIX/bin/cloudflared"
