@@ -54,6 +54,21 @@ function which(bin) {
   return null;
 }
 
+/**
+ * cloudflared bisa berada di PATH atau diunduh installer ke <home>/bin.
+ * Cek keduanya supaya tunnel tetap jalan walau PATH dirapikan.
+ */
+export function resolveCloudflared(home) {
+  const local = path.join(home, 'bin', 'cloudflared');
+  try {
+    fs.accessSync(local, fs.constants.X_OK);
+    return local;
+  } catch {}
+
+  const found = which('cloudflared');
+  return found || null;
+}
+
 export function tunnelStatus(home, config) {
   const state = readState(home);
   const running = Boolean(child) && alive(child.pid);
@@ -81,15 +96,17 @@ export function startTunnel(config) {
       ? ['tunnel', '--config', config.tunnel.credentialsFile, 'run', config.tunnel.hostname]
       : ['tunnel', '--url', `http://127.0.0.1:${port}`];
 
-  if (!which('cloudflared')) {
-    logStream?.write('--- cloudflared tidak ditemukan di PATH ---\n');
+  const binary = resolveCloudflared(home);
+  if (!binary) {
+    const message = 'cloudflared tidak ditemukan. Jalankan ulang scripts/install.sh atau pasang cloudflared.';
+    logStream?.write(`--- ${message} ---\n`);
     logStream?.end();
     logStream = null;
-    writeState(home, { mode, url: null, pid: null, status: 'down', error: 'cloudflared tidak ditemukan di PATH' });
-    throw new Error('cloudflared tidak ditemukan. Pasang cloudflared dulu.');
+    writeState(home, { mode, url: null, pid: null, status: 'down', error: message });
+    throw new Error(message);
   }
 
-  child = spawn('cloudflared', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+  child = spawn(binary, args, { stdio: ['ignore', 'pipe', 'pipe'] });
 
   child.on('error', (error) => {
     logStream?.write(`--- gagal menjalankan cloudflared: ${error.message} ---\n`);
