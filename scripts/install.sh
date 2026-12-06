@@ -32,6 +32,40 @@ missing_libs() {
   ldd "$PREFIX/bin/node" 2>/dev/null | awk '/not found/{print $1}' | sort -u
 }
 
+# Repo tambahan pihak ketiga sering mati (404) dan membuat apt-get update
+# berhenti dengan kode error, sehingga upgrade sesudahnya tidak pernah jalan.
+# Repo resmi tetap dipakai; hanya file tambahan yang dipindahkan sementara.
+apt_stash=""
+disable_extra_sources() {
+  local dir="$PREFIX/etc/apt/sources.list.d"
+  [ -d "$dir" ] || return 0
+  apt_stash="$HOME/.whizyhome-apt-disabled"
+  mkdir -p "$apt_stash" || return 0
+  local file moved=0
+  for file in "$dir"/*.list; do
+    [ -e "$file" ] || continue
+    if mv -f "$file" "$apt_stash/" 2>/dev/null; then
+      echo "   mematikan repo tambahan: $(basename "$file")"
+      moved=1
+    fi
+  done
+  [ "$moved" = 1 ] || rmdir "$apt_stash" 2>/dev/null || true
+}
+
+restore_extra_sources() {
+  [ -n "$apt_stash" ] || return 0
+  [ -d "$apt_stash" ] || return 0
+  mv -f "$apt_stash"/*.list "$PREFIX/etc/apt/sources.list.d/" 2>/dev/null || true
+  rmdir "$apt_stash" 2>/dev/null || true
+  apt_stash=""
+}
+
+apt_update() {
+  apt-get update -y >/dev/null 2>&1 && return 0
+  disable_extra_sources
+  apt-get update -y >/dev/null 2>&1 || pkg update -y >/dev/null 2>&1 || true
+}
+
 # Mirror pihak ketiga sering tertinggal beberapa versi dari paket node-nya,
 # sehingga node minta libicu.so.79 sementara mirror masih punya versi lama.
 # Ganti ke repo resmi Termux kalau sumbernya bukan repo resmi.
@@ -42,14 +76,14 @@ repair_sources() {
   echo "   mengganti mirror ke packages.termux.dev"
   cp -f "$list" "$list.bak" 2>/dev/null || true
   printf '%s\n' 'deb https://packages.termux.dev/apt/termux-main stable main' >"$list"
-  apt-get update -y >/dev/null 2>&1 || true
+  apt_update
 }
 
 echo ">> Menyegarkan daftar paket"
 # Tanpa full-upgrade: upgrade borongan menaikkan libc++ sementara node masih
 # menempel ABI lama, dan node langsung mati dengan "cannot locate symbol".
 dpkg --configure -a >/dev/null 2>&1 || true
-apt-get update -y >/dev/null 2>&1 || pkg update -y >/dev/null 2>&1 || true
+apt_update
 apt-get -f install -y >/dev/null 2>&1 || true
 
 echo ">> Memasang paket dasar"
@@ -70,7 +104,7 @@ if ! node_ok; then
   repair_sources
   pkg remove -y nodejs nodejs-lts >/dev/null 2>&1 || true
   apt-get install --reinstall -y libc++ >/dev/null 2>&1 || true
-  apt-get update -y >/dev/null 2>&1 || true
+  apt_update
   # Upgrade, bukan reinstall: kalau mirror basi, versi lama libicu tidak akan
   # pernah memenuhi soname yang diminta node baru.
   pkg upgrade -y libicu >/dev/null 2>&1 || apt-get install -y libicu >/dev/null 2>&1 || true
@@ -90,6 +124,7 @@ if ! node_ok; then
 fi
 
 if ! node_ok; then
+  restore_extra_sources
   echo "Gagal: Node.js masih rusak setelah dipasang ulang." >&2
   missing="$(missing_libs | tr '\n' ' ')"
   [ -n "$missing" ] && echo "Library hilang: $missing" >&2
@@ -102,6 +137,8 @@ if ! node_ok; then
 fi
 
 echo "   Node $(node -v)"
+
+restore_extra_sources
 
 if ! command -v cloudflared >/dev/null 2>&1; then
   echo ">> Memasang cloudflared (tunnel publik)"
