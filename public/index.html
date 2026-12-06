@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WhizyHome</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <span class="brand-mark">W</span>
+          <span class="brand-name">WhizyHome</span>
+        </div>
+
+        <nav class="nav" aria-label="Navigasi utama">
+          <span class="nav-label">Panel</span>
+          <a class="nav-item active" href="/">Ringkasan</a>
+          <a class="nav-item" href="#" aria-disabled="true">Aplikasi</a>
+          <a class="nav-item" href="#" aria-disabled="true">SSH</a>
+          <a class="nav-item" href="#" aria-disabled="true">Tunnel</a>
+          <a class="nav-item" href="#" aria-disabled="true">Proses</a>
+          <a class="nav-item" href="#" aria-disabled="true">File</a>
+          <a class="nav-item" href="#" aria-disabled="true">Terminal</a>
+        </nav>
+
+        <div class="sidebar-foot">
+          <span class="mono" id="foot-user">—</span>
+          <button class="btn ghost" id="logout" type="button">Keluar</button>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="topline">
+          <div>
+            <h1>Ringkasan</h1>
+            <p class="sub" id="host-line">memuat status…</p>
+          </div>
+          <button class="btn" id="open-password" type="button">Ganti password</button>
+        </header>
+
+        <section class="banner hidden" id="default-banner">
+          <div>
+            <strong>Password masih default.</strong>
+            <span class="muted"> Siapa pun yang bisa membuka panel ini bisa menguasai server.</span>
+          </div>
+          <button class="btn primary" id="banner-password" type="button">Ganti sekarang</button>
+        </section>
+
+        <section class="stats" aria-label="Status sumber daya">
+          <article class="stat">
+            <span class="stat-label">Memori</span>
+            <span class="stat-value mono" id="mem-value">—</span>
+            <div class="meter"><span id="mem-meter" style="width: 0%"></span></div>
+          </article>
+          <article class="stat">
+            <span class="stat-label">Penyimpanan</span>
+            <span class="stat-value mono" id="disk-value">—</span>
+            <div class="meter"><span id="disk-meter" style="width: 0%"></span></div>
+          </article>
+          <article class="stat">
+            <span class="stat-label">CPU</span>
+            <span class="stat-value mono" id="cpu-value">—</span>
+            <div class="meter"><span id="cpu-meter" style="width: 0%"></span></div>
+          </article>
+          <article class="stat">
+            <span class="stat-label">Uptime</span>
+            <span class="stat-value mono" id="uptime-value">—</span>
+          </article>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <span class="panel-title">Sistem</span>
+            <span class="mono muted" id="refresh-note">tiap 5 detik</span>
+          </div>
+          <dl class="rows" id="system-rows">
+            <div class="row"><dt>Hostname</dt><dd class="mono" id="sys-host">—</dd></div>
+            <div class="row"><dt>Platform</dt><dd class="mono" id="sys-platform">—</dd></div>
+            <div class="row"><dt>Alamat IP</dt><dd class="mono" id="sys-ip">—</dd></div>
+            <div class="row"><dt>Baterai</dt><dd class="mono" id="sys-battery">—</dd></div>
+            <div class="row"><dt>Node</dt><dd class="mono" id="sys-node">—</dd></div>
+          </dl>
+        </section>
+      </main>
+    </div>
+
+    <dialog class="dialog" id="password-dialog">
+      <form id="password-form" method="dialog">
+        <h2 style="margin: 0; font-size: 17px; font-weight: 500">Ganti password</h2>
+        <div class="field">
+          <label for="current-password">Password lama</label>
+          <input id="current-password" type="password" autocomplete="current-password" required />
+        </div>
+        <div class="field">
+          <label for="new-password">Password baru</label>
+          <input id="new-password" type="password" autocomplete="new-password" minlength="8" required />
+        </div>
+        <p class="error" id="password-error" role="alert"></p>
+        <div class="dialog-actions">
+          <button class="btn ghost" type="button" id="password-cancel">Batal</button>
+          <button class="btn primary" type="submit">Simpan</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

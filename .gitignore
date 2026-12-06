@@ -1,2 +1,9 @@
 # Dokumen kerja lokal, jangan dipublikasikan
 docs/superpowers/
+
+node_modules/
+.whizyhome/
+*.log
+app/build/
+app/.dart_tool/
+.DS_Store
