@@ -1,6 +1,7 @@
 import { audit } from '../db.js';
 import {
   appLogs,
+  installApp,
   listApps,
   startApp,
   stopApp,
@@ -26,6 +27,17 @@ export function registerAppRoutes(app, { config, guard, rootDir }) {
     try {
       const result = stopApp(scope, req.params.name);
       audit(db, { action: 'app.stop', detail: req.params.name, ip: req.ip });
+      return result;
+    } catch (error) {
+      return reply.code(400).send({ error: error.message });
+    }
+  });
+
+  app.post('/api/apps/:name/install', { preHandler: guard }, async (req, reply) => {
+    try {
+      const result = await installApp(scope, req.params.name);
+      audit(db, { action: 'app.install', detail: req.params.name, ip: req.ip });
+      if (!result.ok) return reply.code(400).send({ error: `Install gagal (kode ${result.code})`, log: result.log });
       return result;
     } catch (error) {
       return reply.code(400).send({ error: error.message });

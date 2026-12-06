@@ -177,6 +177,7 @@ async function loadApps() {
             { class: 'toolbar' },
             el('button', { class: 'btn primary', onclick: () => appAction(item.name, 'start') }, 'Jalankan'),
             el('button', { class: 'btn', onclick: () => appAction(item.name, 'stop') }, 'Hentikan'),
+            el('button', { class: 'btn', onclick: () => appAction(item.name, 'install') }, 'Pasang'),
             el('button', { class: 'btn ghost', onclick: () => appLogs(item.name) }, 'Log'),
           ),
           el('pre', { class: 'terminal small', id: `log-${item.name}`, hidden: 'hidden' }),
@@ -189,11 +190,21 @@ async function loadApps() {
 }
 
 async function appAction(name, action) {
+  const label = action === 'start' ? 'menjalankan' : action === 'stop' ? 'menghentikan' : 'memasang';
+  toast(`${label} ${name}…`);
   try {
     await api(`/api/apps/${name}/${action}`, { method: 'POST' });
+    toast(`${name}: ${action} selesai`);
     await loadApps();
   } catch (err) {
     toast(`${name}: ${err.message}`);
+    await loadApps();
+    const target = document.getElementById(`log-${name}`);
+    if (target) {
+      const { logs } = await api(`/api/apps/${name}/logs`).catch(() => ({ logs: '' }));
+      target.textContent = logs || err.message;
+      target.hidden = false;
+    }
   }
 }
 
@@ -258,10 +269,10 @@ async function removeKey(index) {
 
 async function loadTunnel() {
   const data = await api('/api/tunnel');
-  setText('tunnel-state', data.status);
+  setText('tunnel-state', data.error ? 'gagal' : data.status);
   setText('tunnel-mode', data.mode);
-  setText('tunnel-url', data.url || '—');
-  setText('tunnel-pid', data.pid ?? '—');
+  setText('tunnel-url', data.error || data.url || '-');
+  setText('tunnel-pid', data.pid ?? '-');
 }
 
 async function tunnelAction(action) {

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { WebSocketServer } from 'ws';
 import { COOKIE, getSession, parseCookies } from './auth.js';
 import { audit } from './db.js';
-import { defaultShell, shellArgs } from './shell.js';
+import { defaultShell, shellArgs, shellOptions } from './shell.js';
 
 const MAX_COMMAND = 4096;
 
@@ -19,6 +19,7 @@ export function createTerminal({ db, home, shell = defaultShell(), timeoutMs = 1
       cwd: home,
       env: { ...process.env, HOME: home, PWD: home },
       stdio: ['ignore', 'pipe', 'pipe'],
+      ...shellOptions(shell),
     });
 
     let timer = null;

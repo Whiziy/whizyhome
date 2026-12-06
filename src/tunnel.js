@@ -38,15 +38,32 @@ function alive(pid) {
   }
 }
 
+function which(bin) {
+  const dirs = (process.env.PATH || '').split(path.delimiter);
+  const names = process.platform === 'win32' ? [`${bin}.exe`, `${bin}.cmd`, bin] : [bin];
+  for (const dir of dirs) {
+    if (!dir) continue;
+    for (const name of names) {
+      const file = path.join(dir, name);
+      try {
+        fs.accessSync(file, fs.constants.X_OK);
+        return file;
+      } catch {}
+    }
+  }
+  return null;
+}
+
 export function tunnelStatus(home, config) {
   const state = readState(home);
   const running = Boolean(child) && alive(child.pid);
   return {
     mode: config.tunnel?.mode || state.mode || 'quick',
-    status: running ? 'running' : 'stopped',
+    status: running ? 'running' : state.status === 'down' ? 'down' : 'stopped',
     url: running ? state.url : state.url || null,
     pid: running ? child.pid : null,
     hostname: config.tunnel?.hostname || null,
+    error: running ? null : state.error || null,
   };
 }
 
@@ -64,8 +81,25 @@ export function startTunnel(config) {
       ? ['tunnel', '--config', config.tunnel.credentialsFile, 'run', config.tunnel.hostname]
       : ['tunnel', '--url', `http://127.0.0.1:${port}`];
 
+  if (!which('cloudflared')) {
+    logStream?.write('--- cloudflared tidak ditemukan di PATH ---\n');
+    logStream?.end();
+    logStream = null;
+    writeState(home, { mode, url: null, pid: null, status: 'down', error: 'cloudflared tidak ditemukan di PATH' });
+    throw new Error('cloudflared tidak ditemukan. Pasang cloudflared dulu.');
+  }
+
   child = spawn('cloudflared', args, { stdio: ['ignore', 'pipe', 'pipe'] });
-  writeState(home, { mode, url: mode === 'named' ? `https://${config.tunnel.hostname}` : null, pid: child.pid, status: 'starting' });
+
+  child.on('error', (error) => {
+    logStream?.write(`--- gagal menjalankan cloudflared: ${error.message} ---\n`);
+    logStream?.end();
+    logStream = null;
+    child = null;
+    writeState(home, { mode, url: null, pid: null, status: 'down', error: error.message });
+  });
+
+  writeState(home, { mode, url: mode === 'named' ? `https://${config.tunnel.hostname}` : null, pid: child.pid, status: 'starting', error: null });
 
   const scan = (chunk) => {
     logStream.write(chunk);

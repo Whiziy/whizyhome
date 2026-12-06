@@ -1,9 +1,18 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { defaultShell, shellArgs } from './shell.js';
+import { defaultShell, shellArgs, shellOptions } from './shell.js';
 
 const NAME = /^[a-z0-9-]+$/;
+
+/** Ganti `$VAR` dan `${VAR}` dengan nilai env, plus `%VAR%` ala cmd. */
+export function expandVars(value, env = process.env) {
+  if (typeof value !== 'string') return value;
+  return value
+    .replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g, (all, key) => env[key] ?? all)
+    .replace(/\$([A-Za-z_][A-Za-z0-9_]*)/g, (all, key) => env[key] ?? all)
+    .replace(/%([A-Za-z_][A-Za-z0-9_]*)%/g, (all, key) => env[key] ?? all);
+}
 
 export function appsDir(rootDir) {
   return path.join(rootDir, 'apps');
@@ -97,21 +106,95 @@ export function startApp({ rootDir, home }, name) {
     if (alive(pid)) return { ok: true, pid, already: true };
   } catch {}
 
-  fs.mkdirSync(path.dirname(pidPath), { recursive: true });
+  const env = { ...process.env, WHIZY_HOME: home, ...(manifest.env || {}) };
+  const command = expandVars(manifest.start, env);
+  const cwd = path.resolve(expandVars(manifest.cwd || home, env));
+
+  if (!fs.existsSync(cwd)) {
+    throw new Error(`Folder kerja ${cwd} belum ada. Jalankan install dulu.`);
+  }
+
   const logFile = path.join(home, 'logs', `${name}.log`);
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
+  fs.mkdirSync(path.dirname(pidPath), { recursive: true });
   const out = fs.openSync(logFile, 'a');
 
   const shell = defaultShell();
-  const child = spawn(shell, shellArgs(shell, manifest.start), {
-    cwd: manifest.cwd || home,
-    detached: true,
-    stdio: ['ignore', out, out],
-    env: { ...process.env, ...(manifest.env || {}) },
+  let child;
+  try {
+    child = spawn(shell, shellArgs(shell, command), {
+      cwd,
+      detached: true,
+      stdio: ['ignore', out, out],
+      env,
+      ...shellOptions(shell),
+    });
+  } catch (error) {
+    fs.closeSync(out);
+    throw new Error(`Gagal menjalankan ${name}: ${error.message}`);
+  }
+
+  // spawn yang gagal (shell atau cwd hilang) memicu 'error' async.
+  // Tanpa handler ini seluruh proses panel ikut mati.
+  child.on('error', (error) => {
+    fs.appendFileSync(logFile, `--- gagal menjalankan: ${error.message} ---\n`);
+    fs.rmSync(pidPath, { force: true });
   });
+
   child.unref();
   fs.writeFileSync(pidPath, String(child.pid), { mode: 0o600 });
   return { ok: true, pid: child.pid };
+}
+
+export function installApp({ rootDir, home }, name, { timeoutMs = 600000 } = {}) {
+  return new Promise((resolve, reject) => {
+    const manifest = getManifest(rootDir, name);
+    if (!manifest) {
+      reject(new Error(`Aplikasi ${name} tidak ditemukan`));
+      return;
+    }
+
+    const env = { ...process.env, WHIZY_HOME: home, ...(manifest.env || {}) };
+    const cwd = path.resolve(expandVars(manifest.cwd || home, env));
+    fs.mkdirSync(cwd, { recursive: true });
+
+    const logFile = path.join(home, 'logs', `${name}.log`);
+    fs.mkdirSync(path.dirname(logFile), { recursive: true });
+    fs.writeFileSync(logFile, `--- install ${name} ---\n`);
+    const out = fs.openSync(logFile, 'a');
+
+    const shell = defaultShell();
+    let child;
+    try {
+      child = spawn(shell, shellArgs(shell, expandVars(manifest.install, env)), {
+        cwd,
+        env,
+        stdio: ['ignore', out, out],
+        ...shellOptions(shell),
+      });
+    } catch (error) {
+      fs.closeSync(out);
+      reject(new Error(`Gagal install ${name}: ${error.message}`));
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      fs.appendFileSync(logFile, `--- install ${name} timeout ---\n`);
+      child.kill();
+    }, timeoutMs);
+
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      fs.closeSync(out);
+      reject(new Error(`Gagal install ${name}: ${error.message}`));
+    });
+
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      fs.closeSync(out);
+      resolve({ ok: code === 0, code, log: appLogs(home, name, 40) });
+    });
+  });
 }
 
 export function stopApp({ home }, name) {

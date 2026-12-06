@@ -15,13 +15,16 @@ const KEY_TYPES = [
 
 function which(bin) {
   const dirs = (process.env.PATH || '').split(path.delimiter);
+  const names = process.platform === 'win32' ? [`${bin}.exe`, `${bin}.cmd`, bin] : [bin];
   for (const dir of dirs) {
     if (!dir) continue;
-    const file = path.join(dir, bin);
-    try {
-      fs.accessSync(file, fs.constants.X_OK);
-      return file;
-    } catch {}
+    for (const name of names) {
+      const file = path.join(dir, name);
+      try {
+        fs.accessSync(file, fs.constants.X_OK);
+        return file;
+      } catch {}
+    }
   }
   return null;
 }
@@ -81,6 +84,14 @@ export function startSsh(home, port) {
   const child = spawn(binary, ['-D', '-p', String(port)], {
     detached: true,
     stdio: 'ignore',
+  });
+  child.on('error', (error) => {
+    try {
+      fs.rmSync(pidFile(home), { force: true });
+      const log = path.join(home, 'logs', 'sshd.log');
+      fs.mkdirSync(path.dirname(log), { recursive: true });
+      fs.appendFileSync(log, `--- gagal menjalankan sshd: ${error.message} ---\n`);
+    } catch {}
   });
   child.unref();
   fs.writeFileSync(pidFile(home), `${child.pid}\n`, { mode: 0o600 });
