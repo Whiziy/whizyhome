@@ -18,6 +18,7 @@ import {
 } from './src/auth.js';
 import { readSystemStatus } from './src/status.js';
 import { registerStatic } from './src/static.js';
+import { registerSshRoutes } from './src/routes/ssh.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, 'public');
@@ -102,6 +103,8 @@ export function buildServer(config) {
   });
 
   app.get('/api/status', { preHandler: guard }, async () => readSystemStatus(config.home));
+
+  registerSshRoutes(app, { config, guard });
 
   registerStatic(app, PUBLIC);
   return app;
