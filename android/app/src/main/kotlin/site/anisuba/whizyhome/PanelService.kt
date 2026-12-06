@@ -105,6 +105,8 @@ class PanelService : Service() {
         env["LD_LIBRARY_PATH"] = "${usr.path}/lib"
         env["WHIZY_HOME"] = File(home, ".whizyhome").path
         env["WHIZY_PORT"] = port.toString()
+        // 0.0.0.0 supaya panel bisa dibuka dari HP lain di WiFi yang sama.
+        env["WHIZY_HOST"] = "0.0.0.0"
 
         val log = logFile(this)
         if (log.exists() && log.length() > 1_000_000) log.delete()

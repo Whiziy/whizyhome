@@ -4,7 +4,7 @@ import path from 'node:path';
 
 export const DEFAULTS = {
   port: 8090,
-  host: '127.0.0.1',
+  host: '0.0.0.0',
   sshPort: 8022,
   tunnel: { mode: 'quick', hostname: null, credentialsFile: null },
 };

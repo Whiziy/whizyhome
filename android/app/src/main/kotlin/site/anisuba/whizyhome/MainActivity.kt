@@ -38,6 +38,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, true)
         setContentView(R.layout.activity_main)
 
         controlPanel = findViewById(R.id.control_panel)
@@ -113,7 +114,8 @@ class MainActivity : AppCompatActivity() {
 
         if (PanelService.running) {
             val port = currentPort()
-            statusPill.text = "port $port"
+            val ip = lanIp()
+            statusPill.text = if (ip != null) "$ip:$port" else "port $port"
             showWeb(port)
         } else {
             statusPill.text = "berhenti"
@@ -126,6 +128,23 @@ class MainActivity : AppCompatActivity() {
     private fun currentPort(): Int {
         val prefs = getSharedPreferences(PanelService.PREFS, MODE_PRIVATE)
         return prefs.getInt(PanelService.KEY_PORT, 8090)
+    }
+
+    /** Alamat HP di WiFi, dipakai untuk membuka panel dari perangkat lain. */
+    private fun lanIp(): String? {
+        try {
+            val interfaces = java.net.NetworkInterface.getNetworkInterfaces()
+            for (network in interfaces) {
+                if (!network.isUp || network.isLoopback) continue
+                for (address in network.inetAddresses) {
+                    if (address is java.net.Inet4Address && !address.isLoopbackAddress) {
+                        return address.hostAddress
+                    }
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return null
     }
 
     private fun install() {

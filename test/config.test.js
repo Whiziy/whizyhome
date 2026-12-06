@@ -9,10 +9,10 @@ function tempHome() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'whizy-'));
 }
 
-test('default port is 8090 and host is loopback', () => {
+test('default port is 8090 and host listens on all interfaces', () => {
   const config = loadConfig({ WHIZY_HOME: tempHome() });
   assert.equal(config.port, 8090);
-  assert.equal(config.host, '127.0.0.1');
+  assert.equal(config.host, '0.0.0.0');
   assert.equal(config.tunnel.mode, 'quick');
 });
 

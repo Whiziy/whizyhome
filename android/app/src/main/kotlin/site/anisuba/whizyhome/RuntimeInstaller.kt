@@ -44,7 +44,9 @@ object RuntimeInstaller {
     private fun panelDir(context: Context) = File(home(context), "whizyhome")
 
     fun isInstalled(context: Context): Boolean =
-        File(usr(context), "bin/node").exists() && File(panelDir(context), "server.js").exists()
+        File(usr(context), "bin/node").exists() &&
+            File(panelDir(context), "server.js").exists() &&
+            File(panelDir(context), "node_modules/fastify/package.json").exists()
 
     fun loadLock(context: Context): RuntimeLock {
         val raw = context.assets.open("runtime.lock.json").bufferedReader().use { it.readText() }
@@ -256,7 +258,10 @@ object RuntimeInstaller {
     }
 
     private fun fetchPanel(context: Context, cacheDir: File, target: File) {
-        if (File(target, "server.js").exists()) return
+        if (File(target, "server.js").exists()) {
+            ensureDeps(context, target)
+            return
+        }
         val zip = File(cacheDir, "panel.zip")
         downloadTo(PANEL_ZIP, zip)
         target.mkdirs()
@@ -269,6 +274,28 @@ object RuntimeInstaller {
                 val file = File(target, name)
                 file.parentFile?.mkdirs()
                 FileOutputStream(file).use { output -> input.copyTo(output) }
+            }
+        }
+        ensureDeps(context, target)
+    }
+
+    /**
+     * Kode panel di GitHub tidak membawa node_modules. Dependensi runtime
+     * (fastify, ws) dibundel di APK sebagai assets/deps.zip.
+     */
+    private fun ensureDeps(context: Context, target: File) {
+        val marker = File(target, "node_modules/fastify/package.json")
+        if (marker.exists()) return
+        context.assets.open("deps.zip").use { raw ->
+            ZipInputStream(raw.buffered()).use { input ->
+                while (true) {
+                    val entry = input.nextEntry ?: break
+                    val name = entry.name
+                    if (name.isEmpty() || entry.isDirectory) continue
+                    val file = File(target, name)
+                    file.parentFile?.mkdirs()
+                    FileOutputStream(file).use { output -> input.copyTo(output) }
+                }
             }
         }
     }
