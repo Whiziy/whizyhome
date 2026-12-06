@@ -32,8 +32,16 @@ missing_libs() {
   ldd "$PREFIX/bin/node" 2>/dev/null | awk '/not found/{print $1}' | sort -u
 }
 
+# Dependency dianggap siap kalau fastify terpasang dan tidak lebih tua dari
+# package.json. Menghindari npm install berulang di setiap run.
+deps_ok() {
+  [ -f "$APP_DIR/node_modules/fastify/package.json" ] || return 1
+  [ "$APP_DIR/package.json" -nt "$APP_DIR/node_modules/fastify/package.json" ] && return 1
+  return 0
+}
+
 # Repo tambahan pihak ketiga sering mati (404) dan membuat apt-get update
-# berhenti dengan kode error, sehingga upgrade sesudahnya tidak pernah jalan.
+# berhenti dengan error, sehingga upgrade sesudahnya tidak pernah jalan.
 # Repo resmi tetap dipakai; hanya file tambahan yang dipindahkan sementara.
 apt_stash=""
 disable_extra_sources() {
@@ -60,6 +68,12 @@ restore_extra_sources() {
   apt_stash=""
 }
 
+# Kembalikan repo yang sempat dimatikan run sebelumnya yang terhenti di tengah.
+if [ -d "$HOME/.whizyhome-apt-disabled" ]; then
+  apt_stash="$HOME/.whizyhome-apt-disabled"
+  restore_extra_sources
+fi
+
 APT_OPTS="-o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 -o Acquire::Retries=1"
 APT_LOG="$PREFIX/tmp/whizy-apt.log"
 
@@ -75,15 +89,12 @@ apt_run() {
   return "$code"
 }
 
+# Repo mati hampir selalu di sources.list.d. Coba update biasa sekali; kalau
+# gagal, sisihkan repo tambahan lalu ulang tanpa menyentuh sources.list resmi.
 apt_update() {
   apt_run update && return 0
   disable_extra_sources
   apt_run update || true
-}
-
-# Perintah paket lain bisa menggantung di mirror lambat. Batasi juga.
-pkg_limited() {
-  timeout 300 "$@" >/dev/null 2>&1
 }
 
 # Mirror pihak ketiga sering tertinggal beberapa versi dari paket node-nya,
@@ -105,65 +116,76 @@ repair_sources() {
   apt_update
 }
 
-echo ">> Menyegarkan daftar paket"
-# Tanpa full-upgrade: upgrade borongan menaikkan libc++ sementara node masih
-# menempel ABI lama, dan node langsung mati dengan "cannot locate symbol".
-timeout 120 dpkg --configure -a >/dev/null 2>&1 || true
-apt_update
-timeout 240 apt-get $APT_OPTS -f install -y >/dev/null 2>&1 || true
-
-echo ">> Memasang paket dasar"
-timeout 300 pkg install -y openssh git curl tar xz-utils >/dev/null 2>&1 || true
-
-if ! node_ok; then
-  echo ">> Memasang Node.js"
-  timeout 300 pkg install -y nodejs-lts >/dev/null 2>&1 || timeout 300 pkg install -y nodejs >/dev/null 2>&1 || true
-fi
-
-if ! node_ok; then
-  echo ">> Node.js tidak bisa jalan, memperbaiki paket node dan library-nya"
-  missing_libs | sed 's/^/   library hilang: /'
-  # Dua jenis kerusakan: libc++ (cannot locate symbol) dan ICU (libicui18n.so.NN
-  # not found). Keduanya sembuh hanya kalau paket node dipasang ulang bersama
-  # dependency-nya dari repo yang versinya cocok.
-  repair_sources
-  timeout 120 pkg remove -y nodejs nodejs-lts >/dev/null 2>&1 || true
-  timeout 240 apt-get $APT_OPTS install --reinstall -y libc++ >/dev/null 2>&1 || true
-  apt_update
-  # Upgrade, bukan reinstall: kalau mirror basi, versi lama libicu tidak akan
-  # pernah memenuhi soname yang diminta node baru.
-  timeout 300 pkg upgrade -y libicu >/dev/null 2>&1 || timeout 240 apt-get $APT_OPTS install -y libicu >/dev/null 2>&1 || true
-  timeout 240 apt-get $APT_OPTS -f install -y >/dev/null 2>&1 || true
+if node_ok; then
+  echo ">> Node $(node -v) sudah siap, lewati pemasangan paket"
+else
+  echo ">> Menyegarkan daftar paket"
+  # Tanpa full-upgrade: upgrade borongan menaikkan libc++ sementara node masih
+  # menempel ABI lama, dan node langsung mati dengan "cannot locate symbol".
   timeout 120 dpkg --configure -a >/dev/null 2>&1 || true
-  for candidate in nodejs-lts nodejs; do
-    timeout 300 pkg install -y "$candidate" >/dev/null 2>&1 && node_ok && break
-  done
-  # Masih gagal: paksa satu putaran lagi dengan dependency penuh.
+  apt_update
+  timeout 240 apt-get $APT_OPTS -f install -y >/dev/null 2>&1 || true
+
+  basics=""
+  command -v ssh >/dev/null 2>&1 || basics="$basics openssh"
+  command -v git >/dev/null 2>&1 || basics="$basics git"
+  command -v curl >/dev/null 2>&1 || basics="$basics curl"
+  command -v tar >/dev/null 2>&1 || basics="$basics tar"
+  command -v xz >/dev/null 2>&1 || basics="$basics xz-utils"
+  if [ -n "$basics" ]; then
+    echo ">> Memasang paket dasar:$basics"
+    timeout 300 pkg install -y $basics >/dev/null 2>&1 || true
+  fi
+
+  echo ">> Memasang Node.js"
   if ! node_ok; then
+    timeout 300 pkg install -y nodejs-lts >/dev/null 2>&1 || timeout 300 pkg install -y nodejs >/dev/null 2>&1 || true
+  fi
+
+  if ! node_ok; then
+    echo ">> Node.js tidak bisa jalan, memperbaiki paket node dan library-nya"
+    missing_libs | sed 's/^/   library hilang: /'
+    # Dua jenis kerusakan: libc++ (cannot locate symbol) dan ICU (libicui18n.so.NN
+    # not found). Keduanya sembuh hanya kalau paket node dipasang ulang bersama
+    # dependency-nya dari repo yang versinya cocok.
     repair_sources
-    timeout 240 apt-get $APT_OPTS install -y --reinstall libicu libc++ >/dev/null 2>&1 || true
-    timeout 300 apt-get $APT_OPTS install -y nodejs-lts >/dev/null 2>&1 || timeout 300 apt-get $APT_OPTS install -y nodejs >/dev/null 2>&1 || true
+    timeout 120 pkg remove -y nodejs nodejs-lts >/dev/null 2>&1 || true
+    timeout 240 apt-get $APT_OPTS install --reinstall -y libc++ >/dev/null 2>&1 || true
+    apt_update
+    # Upgrade, bukan reinstall: kalau mirror basi, versi lama libicu tidak akan
+    # pernah memenuhi soname yang diminta node baru.
+    timeout 300 pkg upgrade -y libicu >/dev/null 2>&1 || timeout 240 apt-get $APT_OPTS install -y libicu >/dev/null 2>&1 || true
     timeout 240 apt-get $APT_OPTS -f install -y >/dev/null 2>&1 || true
     timeout 120 dpkg --configure -a >/dev/null 2>&1 || true
+    for candidate in nodejs-lts nodejs; do
+      timeout 300 pkg install -y "$candidate" >/dev/null 2>&1 && node_ok && break
+    done
+    # Masih gagal: paksa satu putaran lagi dengan dependency penuh.
+    if ! node_ok; then
+      repair_sources
+      timeout 240 apt-get $APT_OPTS install -y --reinstall libicu libc++ >/dev/null 2>&1 || true
+      timeout 300 apt-get $APT_OPTS install -y nodejs-lts >/dev/null 2>&1 || timeout 300 apt-get $APT_OPTS install -y nodejs >/dev/null 2>&1 || true
+      timeout 240 apt-get $APT_OPTS -f install -y >/dev/null 2>&1 || true
+      timeout 120 dpkg --configure -a >/dev/null 2>&1 || true
+    fi
   fi
-fi
 
-if ! node_ok; then
+  if ! node_ok; then
+    restore_extra_sources
+    echo "Gagal: Node.js masih rusak setelah dipasang ulang." >&2
+    missing="$(missing_libs | tr '\n' ' ')"
+    [ -n "$missing" ] && echo "Library hilang: $missing" >&2
+    echo "Coba perbaiki manual, lalu ulangi installer:" >&2
+    echo "  termux-change-repo      # pilih mirror resmi" >&2
+    echo "  pkg upgrade -y libicu libc++" >&2
+    echo "  pkg remove nodejs nodejs-lts && pkg install nodejs-lts" >&2
+    node -v 2>&1 | head -n 3 >&2
+    exit 1
+  fi
+
+  echo "   Node $(node -v)"
   restore_extra_sources
-  echo "Gagal: Node.js masih rusak setelah dipasang ulang." >&2
-  missing="$(missing_libs | tr '\n' ' ')"
-  [ -n "$missing" ] && echo "Library hilang: $missing" >&2
-  echo "Coba perbaiki manual, lalu ulangi installer:" >&2
-  echo "  termux-change-repo      # pilih mirror resmi" >&2
-  echo "  pkg upgrade -y libicu libc++" >&2
-  echo "  pkg remove nodejs nodejs-lts && pkg install nodejs-lts" >&2
-  node -v 2>&1 | head -n 3 >&2
-  exit 1
 fi
-
-echo "   Node $(node -v)"
-
-restore_extra_sources
 
 if ! command -v cloudflared >/dev/null 2>&1; then
   echo ">> Memasang cloudflared (tunnel publik)"
@@ -190,14 +212,19 @@ if ! command -v cloudflared >/dev/null 2>&1; then
   fi
 fi
 
-echo ">> Memasang dependency npm"
 cd "$APP_DIR" || exit 1
-if ! npm install --omit=dev --no-audit --no-fund; then
-  echo ">> npm install gagal, membersihkan node_modules lalu ulang"
-  rm -rf node_modules
+
+if deps_ok; then
+  echo ">> Dependency npm sudah siap"
+else
+  echo ">> Memasang dependency npm"
   if ! npm install --omit=dev --no-audit --no-fund; then
-    echo "Gagal memasang dependency npm." >&2
-    exit 1
+    echo ">> npm install gagal, membersihkan node_modules lalu ulang"
+    rm -rf node_modules
+    if ! npm install --omit=dev --no-audit --no-fund; then
+      echo "Gagal memasang dependency npm." >&2
+      exit 1
+    fi
   fi
 fi
 
