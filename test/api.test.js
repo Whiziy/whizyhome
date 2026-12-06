@@ -132,3 +132,27 @@ test('unknown static paths return 404', async (t) => {
   const res = await app.inject({ method: 'GET', url: '/..%2fsecret.txt' });
   assert.equal(res.statusCode, 404);
 });
+
+test('static files are not cached by the browser', async (t) => {
+  const app = buildServer(tempConfig());
+  t.after(() => app.close());
+  const page = await app.inject({ method: 'GET', url: '/' });
+  assert.equal(page.statusCode, 200);
+  assert.equal(page.headers['cache-control'], 'no-store');
+  const script = await app.inject({ method: 'GET', url: '/app.js' });
+  assert.equal(script.statusCode, 200);
+  assert.equal(script.headers['cache-control'], 'no-cache');
+});
+
+test('status payload reports the panel version', async (t) => {
+  const app = buildServer(tempConfig());
+  t.after(() => app.close());
+  const { cookies, body } = await login(app, '10.0.0.44');
+  const res = await app.inject({
+    method: 'GET',
+    url: '/api/status',
+    headers: { cookie: cookies, 'x-csrf': body.csrf },
+  });
+  assert.equal(res.statusCode, 200);
+  assert.match(res.json().version, /^\d+\.\d+\.\d+$/);
+});

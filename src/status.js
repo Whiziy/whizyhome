@@ -1,6 +1,18 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Versi panel dipakai UI untuk memastikan browser benar-benar memuat build baru.
+const PANEL_VERSION = (() => {
+  try {
+    const file = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json');
+    return JSON.parse(fs.readFileSync(file, 'utf8')).version || null;
+  } catch {
+    return null;
+  }
+})();
 
 function readFile(file) {
   try {
@@ -123,14 +135,14 @@ function readLinuxBatteryState() {
     const status = readFile(`/sys/class/power_supply/${name}/status`).trim().toLowerCase();
     const value = Number(raw);
     if (!Number.isFinite(value)) continue;
-    return { value, plugged: status === 'charging' || status === 'full' };
+    return { value, plugged: status === 'charging' || status === 'full', error: null };
   }
   // Nama node beda-beda per perangkat, jadi sisir semua yang punya capacity.
   for (const file of fs.globSync?.('/sys/class/power_supply/*/capacity') ?? []) {
     const value = Number(readFile(file).trim());
     if (!Number.isFinite(value)) continue;
     const status = readFile(file.replace(/capacity$/, 'status')).trim().toLowerCase();
-    return { value, plugged: status === 'charging' || status === 'full' };
+    return { value, plugged: status === 'charging' || status === 'full', error: null };
   }
   return readTermuxBattery();
 }
@@ -144,29 +156,37 @@ function readTermuxBattery() {
     const out = execFileSync('termux-battery-status', [], { encoding: 'utf8', timeout: 4000 });
     const data = JSON.parse(out);
     const value = Number(data.percentage);
-    if (!Number.isFinite(value)) return { value: null, plugged: null };
+    if (!Number.isFinite(value)) {
+      return { value: null, plugged: null, error: 'termux-battery-status tidak mengembalikan persentase' };
+    }
     const status = String(data.status || '').toUpperCase();
-    return { value, plugged: status === 'CHARGING' || status === 'FULL' };
-  } catch {
-    return { value: null, plugged: null };
+    return { value, plugged: status === 'CHARGING' || status === 'FULL', error: null };
+  } catch (err) {
+    // ENOENT berarti paket termux-api belum ada; selain itu aplikasi Termux:API
+    // belum terpasang sehingga service-nya tidak menjawab.
+    const error =
+      err && err.code === 'ENOENT'
+        ? 'termux-api belum terpasang. Jalankan: pkg install termux-api'
+        : 'Termux:API belum aktif. Pasang aplikasinya dari F-Droid, lalu buka sekali.';
+    return { value: null, plugged: null, error };
   }
 }
 
-let linuxBattery = { at: 0, value: null, plugged: null };
+let linuxBattery = { at: 0, value: null, plugged: null, error: null };
 
 export function readBatteryInfo(platform = process.platform) {
   if (platform === 'win32') {
     const { value, plugged } = readWindowsBattery();
-    return { value, plugged };
+    return { value, plugged, error: null };
   }
   // termux-battery-status adalah proses terpisah dan lambat; panel memanggil
   // status tiap 5 detik, jadi hasilnya disimpan 30 detik.
   if (Date.now() - linuxBattery.at < 30000) {
-    return { value: linuxBattery.value, plugged: linuxBattery.plugged };
+    return { value: linuxBattery.value, plugged: linuxBattery.plugged, error: linuxBattery.error };
   }
-  const { value, plugged } = readLinuxBatteryState();
-  linuxBattery = { at: Date.now(), value, plugged };
-  return { value, plugged };
+  const { value, plugged, error } = readLinuxBatteryState();
+  linuxBattery = { at: Date.now(), value, plugged, error };
+  return { value, plugged, error };
 }
 
 export function readBattery(platform = process.platform) {
@@ -207,6 +227,8 @@ export function readSystemStatus(home) {
     ips: localIps(),
     battery: batteryInfo.value,
     batteryPlugged: batteryInfo.plugged,
+    batteryError: batteryInfo.error,
+    version: PANEL_VERSION,
     node: process.version,
   };
 }

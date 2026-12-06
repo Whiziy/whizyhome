@@ -115,6 +115,32 @@ status() {
   fi
 }
 
+# Update membuang perubahan lokal pada file yang dilacak git; salinannya
+# disimpan sebagai patch dulu di ~/.whizyhome/backups.
+update() {
+  cd "$APP_DIR" || return 1
+  command -v git >/dev/null 2>&1 || { echo "git tidak ditemukan." >&2; return 1; }
+  if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+    mkdir -p "$HOME_DIR/backups"
+    local patch="$HOME_DIR/backups/git-$(date +%Y%m%d-%H%M%S).patch"
+    git diff >"$patch" 2>/dev/null || true
+    echo "   perubahan lokal disimpan di $patch"
+  fi
+  echo ">> Mengambil versi terbaru dari GitHub"
+  if ! git fetch --quiet origin main; then
+    echo "Gagal fetch. Cek koneksi internet." >&2
+    return 1
+  fi
+  if ! git reset --hard --quiet FETCH_HEAD; then
+    echo "Gagal reset ke origin/main." >&2
+    return 1
+  fi
+  echo "   sekarang di $(git rev-parse --short HEAD)"
+  if [ -f package.json ] && [ ! -f node_modules/fastify/package.json ]; then
+    npm install --omit=dev --no-audit --no-fund || true
+  fi
+}
+
 case "${1:-status}" in
   start)
     shift
@@ -128,11 +154,18 @@ case "${1:-status}" in
     stop
     start
     ;;
+  update)
+    shift
+    update || exit 1
+    resolve_port "$@"
+    stop
+    start
+    ;;
   status) status ;;
   logs) tail -n "${2:-50}" "$LOG_FILE" ;;
   *)
-    echo "Pakai: whizy.sh start|stop|restart|status|logs [port]" >&2
-    echo "Contoh: whizy.sh start 3000    whizy.sh start -p 3000" >&2
+    echo "Pakai: whizy.sh start|stop|restart|update|status|logs [port]" >&2
+    echo "Contoh: whizy.sh start 3000    whizy.sh update 3000" >&2
     exit 2
     ;;
 esac

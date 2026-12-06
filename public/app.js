@@ -129,11 +129,12 @@ async function loadStatus() {
   const plugged = data.batteryPlugged;
   const batteryNote =
     battery === null
-      ? data.platform === 'android'
-        ? 'pasang Termux:API lalu: pkg install termux-api'
-        : plugged === true
-          ? 'tidak ada baterai, adaptor terpasang'
-          : 'tidak ada baterai di perangkat ini'
+      ? data.batteryError ||
+        (data.platform === 'android'
+          ? 'baterai tidak terbaca. Jalankan: pkg install termux-api'
+          : plugged === true
+            ? 'tidak ada baterai, adaptor terpasang'
+            : 'tidak ada baterai di perangkat ini')
       : plugged
         ? `${battery}% · sedang diisi`
         : `${battery}%`;
@@ -160,7 +161,8 @@ async function loadStatus() {
   setText('sys-uptime', duration(data.uptime));
 
   setText('host-line', `${data.hostname} · ${data.platform}/${data.arch}`);
-  setText('refresh-note', `diperbarui ${new Date().toLocaleTimeString('id-ID')}`);
+  const version = data.version ? `v${data.version} · ` : '';
+  setText('refresh-note', `${version}diperbarui ${new Date().toLocaleTimeString('id-ID')}`);
 }
 
 /* ---------- aplikasi ---------- */

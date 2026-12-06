@@ -263,5 +263,6 @@ lan_ip="$(ip -4 addr show 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | 
 echo "Panel lokal : http://127.0.0.1:$PORT"
 [ -n "$lan_ip" ] && echo "Panel WiFi  : http://$lan_ip:$PORT"
 echo "Login awal  : admin / admin123  (segera ganti di menu Ganti password)"
-echo "Kontrol     : bash scripts/whizy.sh start|stop|restart|status|logs"
+echo "Kontrol     : bash scripts/whizy.sh start|stop|restart|update|status|logs"
 echo "Ganti port  : bash scripts/whizy.sh restart 3000"
+echo "Update kode : bash scripts/whizy.sh update 3000"

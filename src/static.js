@@ -24,9 +24,14 @@ export function registerStatic(app, publicDir) {
     if (!fs.existsSync(resolved) || fs.statSync(resolved).isDirectory()) {
       return reply.code(404).send({ error: 'Not found' });
     }
+    const ext = path.extname(resolved);
     const body = fs.readFileSync(resolved);
+    // Tanpa ini browser memakai salinan lama setelah `git pull`, jadi tombol
+    // baru tidak muncul walau server sudah versi terbaru.
+    const cache = ext === '.html' ? 'no-store' : 'no-cache';
     return reply
-      .header('content-type', TYPES[path.extname(resolved)] || 'application/octet-stream')
+      .header('content-type', TYPES[ext] || 'application/octet-stream')
+      .header('cache-control', cache)
       .send(body);
   });
 }

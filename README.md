@@ -20,7 +20,7 @@ Untuk membaca baterai di HP, pasang aplikasi **Termux:API** dari F-Droid. Instal
 Perintah harian:
 
 ```bash
-bash scripts/whizy.sh start|stop|restart|status|logs
+bash scripts/whizy.sh start|stop|restart|update|status|logs
 ```
 
 Port bisa dipilih saat start atau restart. Tanpa argumen, panel memakai port terakhir yang berhasil jalan, lalu `8080`:
@@ -30,6 +30,14 @@ bash scripts/whizy.sh start 3000
 bash scripts/whizy.sh restart --port 3000
 WHIZY_PORT=3000 bash scripts/whizy.sh restart
 ```
+
+`update` menarik kode terbaru dari GitHub lalu menyalakan ulang panel:
+
+```bash
+bash scripts/whizy.sh update 3000
+```
+
+Kalau ada perubahan lokal pada file yang dilacak git, `update` menyimpannya sebagai patch di `~/.whizyhome/backups/` sebelum reset, jadi tidak ada yang hilang tanpa jejak.
 
 Autostart setelah HP reboot butuh add-on **Termux:Boot** dari F-Droid. Installer menyalin `scripts/termux-boot.sh` ke `~/.termux/boot/whizyhome.sh`.
 
