@@ -2,16 +2,11 @@ import { spawn } from 'node:child_process';
 import { WebSocketServer } from 'ws';
 import { COOKIE, getSession, parseCookies } from './auth.js';
 import { audit } from './db.js';
+import { defaultShell, shellArgs } from './shell.js';
 
 const MAX_COMMAND = 4096;
-const CMD_EXE = /(^|[\\/])cmd(\.exe)?$/i;
 
-function shellArgs(shell, command) {
-  if (CMD_EXE.test(shell)) return ['/d', '/s', '/c', command];
-  return ['-c', command];
-}
-
-export function createTerminal({ db, home, shell = '/bin/sh', timeoutMs = 120000 }) {
+export function createTerminal({ db, home, shell = defaultShell(), timeoutMs = 120000 }) {
   return function run(command, { onData, onExit } = {}) {
     if (typeof command !== 'string' || !command.trim()) {
       throw new Error('Perintah kosong');

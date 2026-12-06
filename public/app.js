@@ -315,28 +315,171 @@ async function killProc(pid, name) {
 
 /* ---------- file ---------- */
 
+function stamp(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function fileIcon(type) {
+  const svg = type === 'dir'
+    ? '<path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h4l2 2.5h8A1.5 1.5 0 0 1 20.5 9v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5Z" />'
+    : type === 'link'
+      ? '<path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1" /><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1" />'
+      : '<path d="M6.5 3.5h7L19 9v11.5h-12.5Z" /><path d="M13 3.5V9h5.5" />';
+  const wrap = document.createElement('span');
+  wrap.className = `file-icon ${type}`;
+  wrap.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${svg}</svg>`;
+  return wrap;
+}
+
+function fileMenu(entry) {
+  const wrap = document.createElement('div');
+  wrap.className = 'opt-wrap';
+
+  const trigger = el('button', { class: 'icon-btn tiny', type: 'button', 'aria-label': 'Opsi' });
+  trigger.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>';
+
+  const menu = el('div', { class: 'opt-menu hidden' });
+  const full = joinPath(state.fileDir, entry.name);
+
+  const add = (label, handler, danger = false) => {
+    const button = el('button', { class: danger ? 'opt-item danger' : 'opt-item', type: 'button' }, label);
+    button.addEventListener('click', () => {
+      menu.classList.add('hidden');
+      handler();
+    });
+    menu.append(button);
+  };
+
+  if (entry.type === 'dir') add('Buka', () => loadFiles(full));
+  else add('Edit', () => openFile(full));
+  add('Ganti nama', () => renameFile(full));
+  add('Hapus', () => removeFile(full), true);
+
+  trigger.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const open = document.querySelectorAll('.opt-menu:not(.hidden)');
+    open.forEach((node) => node.classList.add('hidden'));
+    menu.classList.toggle('hidden');
+  });
+
+  wrap.append(trigger, menu);
+  return wrap;
+}
+
 async function loadFiles(rel = state.fileDir) {
   const data = await api(`/api/files?path=${encodeURIComponent(rel)}`);
   state.fileDir = data.path;
-  setText('file-path', data.path === '.' ? data.home : data.path);
+  const pathInput = document.getElementById('file-path');
+  if (pathInput) pathInput.value = data.path === '.' ? data.home : data.path;
 
   const body = document.querySelector('#file-table tbody');
-  body.replaceChildren(
-    ...data.entries.map((entry) =>
+  const rows = data.entries.map((entry) =>
+    el(
+      'tr',
+      {},
+      el(
+        'td',
+        {},
+        el(
+          'button',
+          {
+            class: 'file-name',
+            type: 'button',
+            onclick: () => (entry.type === 'dir' ? loadFiles(joinPath(state.fileDir, entry.name)) : openFile(joinPath(state.fileDir, entry.name))),
+          },
+          fileIcon(entry.type),
+          el('span', {}, entry.name),
+        ),
+      ),
+      el('td', { class: 'mono muted' }, entry.type === 'dir' ? '-' : bytes(entry.size)),
+      el('td', { class: 'mono muted' }, entry.type === 'dir' ? '-' : stamp(entry.mtime)),
+      el('td', { class: 'opt' }, fileMenu(entry)),
+    ),
+  );
+
+  if (data.path !== '.') {
+    rows.unshift(
       el(
         'tr',
         {},
-        el('td', {}, entry.type === 'dir'
-          ? el('button', { class: 'link', onclick: () => loadFiles(joinPath(state.fileDir, entry.name)) }, entry.name)
-          : entry.name),
-        el('td', {}, entry.type),
-        el('td', { class: 'mono' }, entry.type === 'dir' ? '—' : bytes(entry.size)),
-        el('td', {}, entry.type !== 'dir'
-          ? el('button', { class: 'btn ghost small', onclick: () => openFile(joinPath(state.fileDir, entry.name)) }, 'Buka')
-          : ''),
+        el('td', {}, el('button', { class: 'file-name', type: 'button', onclick: () => loadFiles(parentPath(state.fileDir)) }, fileIcon('dir'), el('span', {}, '..'))),
+        el('td', { class: 'mono muted' }, '-'),
+        el('td', { class: 'mono muted' }, '-'),
+        el('td', { class: 'opt' }),
       ),
-    ),
-  );
+    );
+  }
+
+  body.replaceChildren(...rows);
+}
+
+function parentPath(rel) {
+  if (!rel || rel === '.') return '.';
+  const parts = rel.split('/').filter(Boolean);
+  parts.pop();
+  return parts.length ? parts.join('/') : '.';
+}
+
+async function renameFile(rel) {
+  const current = rel.split('/').pop();
+  const next = window.prompt('Nama baru', current);
+  if (!next || next === current) return;
+  const target = joinPath(parentPath(rel), next);
+  try {
+    await api('/api/files/rename', { method: 'POST', body: JSON.stringify({ from: rel, to: target }) });
+    toast('nama diganti');
+    await loadFiles();
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function removeFile(rel) {
+  if (!window.confirm(`Hapus ${rel}?`)) return;
+  try {
+    await api(`/api/files?path=${encodeURIComponent(rel)}`, { method: 'DELETE' });
+    toast('terhapus');
+    await loadFiles();
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function makeFolder() {
+  const name = window.prompt('Nama folder baru');
+  if (!name) return;
+  try {
+    await api('/api/files/mkdir', { method: 'POST', body: JSON.stringify({ path: joinPath(state.fileDir, name) }) });
+    toast('folder dibuat');
+    await loadFiles();
+  } catch (err) {
+    toast(err.message);
+  }
+}
+
+async function uploadFile(file) {
+  if (!file) return;
+  try {
+    const buffer = await file.arrayBuffer();
+    const bytesArr = new Uint8Array(buffer);
+    let binary = '';
+    const chunk = 0x8000;
+    for (let index = 0; index < bytesArr.length; index += chunk) {
+      binary += String.fromCharCode.apply(null, bytesArr.subarray(index, index + chunk));
+    }
+    await api('/api/files/upload', {
+      method: 'POST',
+      body: JSON.stringify({ path: joinPath(state.fileDir, file.name), content: btoa(binary), encoding: 'base64' }),
+    });
+    toast('file terunggah');
+    await loadFiles();
+  } catch (err) {
+    toast(err.message);
+  }
 }
 
 function joinPath(base, name) {
@@ -572,15 +715,64 @@ async function setupDashboard() {
   });
 
   document.getElementById('file-up').addEventListener('click', () => {
-    if (state.fileDir === '.') return;
-    const parts = state.fileDir.split('/');
-    parts.pop();
-    loadFiles(parts.length ? parts.join('/') : '.');
+    loadFiles(parentPath(state.fileDir));
   });
+
+  document.getElementById('file-refresh').addEventListener('click', () => {
+    loadFiles();
+  });
+
+  document.getElementById('file-path-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const value = document.getElementById('file-path').value.trim();
+    loadFiles(value || '.').catch((err) => toast(err.message));
+  });
+
+  const newMenu = document.getElementById('file-new-menu');
+  document.getElementById('file-new').addEventListener('click', (event) => {
+    event.stopPropagation();
+    newMenu.classList.toggle('hidden');
+  });
+  document.getElementById('file-mkdir').addEventListener('click', () => {
+    newMenu.classList.add('hidden');
+    makeFolder();
+  });
+  document.getElementById('file-upload').addEventListener('click', () => {
+    newMenu.classList.add('hidden');
+    document.getElementById('file-upload-input').click();
+  });
+  document.getElementById('file-upload-input').addEventListener('change', (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    uploadFile(file);
+  });
+  document.addEventListener('click', () => {
+    document.querySelectorAll('.opt-menu:not(.hidden)').forEach((node) => node.classList.add('hidden'));
+    newMenu.classList.add('hidden');
+  });
+
   document.getElementById('file-save').addEventListener('click', saveFile);
   document.getElementById('file-editor-close').addEventListener('click', () => {
     document.getElementById('file-editor-panel').hidden = true;
     state.editing = null;
+  });
+
+  document.querySelectorAll('.term-keys button').forEach((button) => {
+    button.addEventListener('click', () => {
+      const input = document.getElementById('term-input');
+      const key = button.dataset.key;
+      if (key === 'ctrl-c') {
+        runTerminal('\u0003');
+        return;
+      }
+      if (key === 'tab') {
+        input.value += '  ';
+        input.focus();
+        return;
+      }
+      input.value += key;
+      input.focus();
+    });
   });
 
   document.getElementById('term-form').addEventListener('submit', (event) => {

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { defaultShell, shellArgs } from './shell.js';
 
 const NAME = /^[a-z0-9-]+$/;
 
@@ -101,7 +102,8 @@ export function startApp({ rootDir, home }, name) {
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
   const out = fs.openSync(logFile, 'a');
 
-  const child = spawn('/bin/sh', ['-c', manifest.start], {
+  const shell = defaultShell();
+  const child = spawn(shell, shellArgs(shell, manifest.start), {
     cwd: manifest.cwd || home,
     detached: true,
     stdio: ['ignore', out, out],
