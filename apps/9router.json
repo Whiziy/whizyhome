@@ -4,7 +4,10 @@
   "title": "9Router",
   "description": "Gateway multi-model AI untuk OpenCode, Claude Code, dan editor lain.",
   "port": 20128,
-  "install": "npm install --prefix \"$WHIZY_HOME/apps/9router\" --no-audit --no-fund 9router",
+  "allowScripts": {
+    "9router": true
+  },
+  "install": "npm install --no-audit --no-fund 9router",
   "installCheck": "$WHIZY_HOME/apps/9router/node_modules/9router/cli.js",
   "start": "node \"$WHIZY_HOME/apps/9router/node_modules/9router/cli.js\" -p 20128 -n",
   "cwd": "$WHIZY_HOME/apps/9router",

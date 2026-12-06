@@ -181,6 +181,30 @@ export function startApp({ rootDir, home }, name) {
   return { ok: true, pid: child.pid };
 }
 
+/**
+ * npm 11 memblokir install script dependency kecuali paketnya tercatat di
+ * `allowScripts` milik project. Tanpa entri itu 9router tidak pernah membuat
+ * runtime-nya, dan instalasi hanya menghasilkan warning.
+ */
+export function writeAllowScripts(cwd, allowScripts) {
+  if (!allowScripts || typeof allowScripts !== 'object') return;
+  const file = path.join(cwd, 'package.json');
+  let pkg = {};
+  try {
+    pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {}
+  pkg.name ||= 'whizyhome-app';
+  pkg.private = true;
+  pkg.allowScripts = { ...(pkg.allowScripts || {}), ...allowScripts };
+  fs.writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`);
+}
+
+// npm on Android sering berhenti dengan ENOTEMPTY saat membersihkan sisa
+// node_modules dari percobaan sebelumnya. Sisa itu dibuang lalu diulang sekali.
+function needsFreshModules(log) {
+  return /npm error code ENOTEMPTY|npm error code EEXIST/.test(log);
+}
+
 export function installApp({ rootDir, home }, name, { timeoutMs = 600000 } = {}) {
   return new Promise((resolve, reject) => {
     const manifest = getManifest(rootDir, name);
@@ -196,43 +220,59 @@ export function installApp({ rootDir, home }, name, { timeoutMs = 600000 } = {})
     const env = manifestEnv(home, manifest.env || {});
     const cwd = path.resolve(expandVars(manifest.cwd || home, env));
     fs.mkdirSync(cwd, { recursive: true });
+    writeAllowScripts(cwd, manifest.allowScripts);
 
     const logFile = path.join(home, 'logs', `${name}.log`);
     fs.mkdirSync(path.dirname(logFile), { recursive: true });
     fs.writeFileSync(logFile, `--- install ${name} ---\n`);
-    const out = fs.openSync(logFile, 'a');
 
+    const command = expandVars(manifest.install, env);
     const shell = defaultShell();
-    let child;
-    try {
-      child = spawn(shell, shellArgs(shell, expandVars(manifest.install, env)), {
-        cwd,
-        env,
-        stdio: ['ignore', out, out],
-        ...shellOptions(shell),
+
+    const run = () =>
+      new Promise((done, fail) => {
+        const out = fs.openSync(logFile, 'a');
+        let child;
+        try {
+          child = spawn(shell, shellArgs(shell, command), {
+            cwd,
+            env,
+            stdio: ['ignore', out, out],
+            ...shellOptions(shell),
+          });
+        } catch (error) {
+          fs.closeSync(out);
+          fail(new Error(`Gagal install ${name}: ${error.message}`));
+          return;
+        }
+
+        const timer = setTimeout(() => {
+          fs.appendFileSync(logFile, `--- install ${name} timeout ---\n`);
+          child.kill();
+        }, timeoutMs);
+
+        child.on('error', (error) => {
+          clearTimeout(timer);
+          fs.closeSync(out);
+          fail(new Error(`Gagal install ${name}: ${error.message}`));
+        });
+
+        child.on('exit', (code) => {
+          clearTimeout(timer);
+          fs.closeSync(out);
+          done(code);
+        });
       });
-    } catch (error) {
-      fs.closeSync(out);
-      reject(new Error(`Gagal install ${name}: ${error.message}`));
-      return;
-    }
 
-    const timer = setTimeout(() => {
-      fs.appendFileSync(logFile, `--- install ${name} timeout ---\n`);
-      child.kill();
-    }, timeoutMs);
-
-    child.on('error', (error) => {
-      clearTimeout(timer);
-      fs.closeSync(out);
-      reject(new Error(`Gagal install ${name}: ${error.message}`));
-    });
-
-    child.on('exit', (code) => {
-      clearTimeout(timer);
-      fs.closeSync(out);
-      resolve({ ok: code === 0, code, log: appLogs(home, name, 40) });
-    });
+    run()
+      .then((code) => {
+        if (code === 0 || !needsFreshModules(appLogs(home, name, 60))) return code;
+        fs.appendFileSync(logFile, `--- node_modules kotor, dibersihkan lalu diulang ---\n`);
+        fs.rmSync(path.join(cwd, 'node_modules'), { recursive: true, force: true });
+        return run();
+      })
+      .then((code) => resolve({ ok: code === 0, code, log: appLogs(home, name, 40) }))
+      .catch(reject);
   });
 }
 

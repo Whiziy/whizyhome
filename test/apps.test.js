@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { appCwd, appInstalled, listApps, validateManifest } from '../src/apps.js';
+import { appCwd, appInstalled, listApps, validateManifest, writeAllowScripts } from '../src/apps.js';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
 
@@ -68,4 +68,23 @@ test('listApps marks immich as unsupported', () => {
   const immich = apps.find((app) => app.name === 'immich');
   assert.equal(immich.unsupported, true);
   assert.equal(immich.installed, false);
+});
+
+test('writeAllowScripts records npm install-script approval', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whizy-allow-'));
+  writeAllowScripts(dir, { '9router': true });
+  const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+  assert.deepEqual(pkg.allowScripts, { '9router': true });
+  assert.equal(pkg.private, true);
+  assert.equal(pkg.name, 'whizyhome-app');
+
+  writeAllowScripts(dir, { other: false });
+  const again = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+  assert.deepEqual(again.allowScripts, { '9router': true, other: false });
+});
+
+test('writeAllowScripts leaves the folder alone without approvals', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whizy-allow-'));
+  writeAllowScripts(dir, undefined);
+  assert.equal(fs.existsSync(path.join(dir, 'package.json')), false);
 });
