@@ -88,10 +88,19 @@ export function diskUsage(home) {
 }
 
 export function localIps() {
+  return localIpEntries().map((entry) => entry.address);
+}
+
+/**
+ * Nama interface ikut dibawa supaya UI bisa membedakan IP WiFi dan tethering,
+ * bukan hanya menumpuk dua alamat tanpa keterangan.
+ */
+export function localIpEntries() {
   const out = [];
-  for (const entries of Object.values(os.networkInterfaces())) {
+  for (const [name, entries] of Object.entries(os.networkInterfaces())) {
     for (const entry of entries || []) {
-      if (entry.family === 'IPv4' && !entry.internal) out.push(entry.address);
+      if (entry.family !== 'IPv4' || entry.internal) continue;
+      out.push({ name, address: entry.address });
     }
   }
   return out;
@@ -225,6 +234,7 @@ export function readSystemStatus(home) {
     memory: readMemory(),
     disk: diskUsage(home),
     ips: localIps(),
+    ipEntries: localIpEntries(),
     battery: batteryInfo.value,
     batteryPlugged: batteryInfo.plugged,
     batteryError: batteryInfo.error,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cpuPercent, readCpu, readMemory } from '../src/status.js';
+import { cpuPercent, localIpEntries, readCpu, readMemory } from '../src/status.js';
 
 test('readMemory parses totals from meminfo', () => {
   const memory = readMemory('MemTotal:       1000 kB\nMemAvailable:    250 kB\n');
@@ -22,4 +22,13 @@ test('cpuPercent returns zero without a previous sample', () => {
 test('cpuPercent computes usage between samples', () => {
   const percent = cpuPercent({ total: 100, idle: 50 }, { total: 200, idle: 100 });
   assert.equal(percent, 50);
+});
+
+test('localIpEntries includes the interface name for each address', () => {
+  const entries = localIpEntries();
+  assert.ok(Array.isArray(entries));
+  for (const entry of entries) {
+    assert.equal(typeof entry.name, 'string');
+    assert.match(entry.address, /^\d+\.\d+\.\d+\.\d+$/);
+  }
 });

@@ -156,3 +156,22 @@ test('status payload reports the panel version', async (t) => {
   assert.equal(res.statusCode, 200);
   assert.match(res.json().version, /^\d+\.\d+\.\d+$/);
 });
+
+test('uninstall endpoint refuses a name that is only a path', async (t) => {
+  const app = buildServer(tempConfig());
+  t.after(() => app.close());
+  const { cookies, body } = await login(app, '10.0.0.55');
+  const bad = await app.inject({
+    method: 'POST',
+    url: '/api/apps/..%2F..%2Fetc/uninstall',
+    headers: { cookie: cookies, 'x-csrf': body.csrf },
+  });
+  assert.equal(bad.statusCode, 400);
+
+  const missing = await app.inject({
+    method: 'POST',
+    url: '/api/apps/tidak-ada/uninstall',
+    headers: { cookie: cookies, 'x-csrf': body.csrf },
+  });
+  assert.equal(missing.statusCode, 400);
+});

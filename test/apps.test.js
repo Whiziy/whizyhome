@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { appCwd, appInstalled, listApps, validateManifest, writeAllowScripts } from '../src/apps.js';
+import { appCwd, appInstalled, listApps, uninstallApp, validateManifest, writeAllowScripts } from '../src/apps.js';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
 
@@ -87,4 +87,23 @@ test('writeAllowScripts leaves the folder alone without approvals', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'whizy-allow-'));
   writeAllowScripts(dir, undefined);
   assert.equal(fs.existsSync(path.join(dir, 'package.json')), false);
+});
+
+test('uninstallApp removes the app folder but keeps the home', () => {
+  const home = tempHome();
+  const dir = path.join(home, 'apps', 'demo');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'file.txt'), 'x');
+
+  const result = uninstallApp({ rootDir, home }, 'nextcloud');
+  assert.equal(fs.existsSync(path.join(home, 'apps', 'nextcloud')), false);
+  assert.equal(fs.existsSync(home), true);
+  assert.equal(result.ok, true);
+});
+
+test('uninstallApp refuses to delete the home itself', () => {
+  const home = tempHome();
+  const manifest = { name: 'immich', cwd: home };
+  assert.throws(() => uninstallApp({ rootDir, home }, 'immich'), /di luar/);
+  assert.equal(fs.existsSync(home), true);
 });

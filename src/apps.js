@@ -276,6 +276,29 @@ export function installApp({ rootDir, home }, name, { timeoutMs = 600000 } = {})
   });
 }
 
+/**
+ * Uninstall menghapus folder kerja aplikasi supaya `installed` kembali false.
+ * Panel sendiri tidak pernah menyentuh folder di luar `home`, jadi `cwd` yang
+ * ternyata `home` atau di atasnya ditolak.
+ */
+export function uninstallApp({ rootDir, home }, name) {
+  const manifest = getManifest(rootDir, name);
+  if (!manifest) throw new Error(`Aplikasi ${name} tidak ditemukan`);
+
+  stopApp({ home }, name);
+
+  const cwd = appCwd(home, manifest);
+  const base = path.resolve(home);
+  if (cwd === base || !cwd.startsWith(`${base}${path.sep}`)) {
+    throw new Error(`Folder ${cwd} di luar ${base}, tidak dihapus otomatis.`);
+  }
+
+  const existed = fs.existsSync(cwd);
+  fs.rmSync(cwd, { recursive: true, force: true });
+  fs.rmSync(path.join(home, 'logs', `${name}.log`), { force: true });
+  return { ok: true, removed: existed, cwd };
+}
+
 export function stopApp({ home }, name) {
   if (!NAME.test(name)) throw new Error('Nama aplikasi tidak valid');
   const pidPath = pidFile(home, name);

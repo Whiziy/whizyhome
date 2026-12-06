@@ -260,9 +260,12 @@ bash scripts/whizy.sh restart
 
 echo
 PORT="$(cat "$HOME_DIR/panel.port" 2>/dev/null || echo "$PORT")"
-lan_ip="$(ip -4 addr show 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | grep -v '^127\.' | head -n 1)"
 echo "Panel lokal : http://127.0.0.1:$PORT"
-[ -n "$lan_ip" ] && echo "Panel WiFi  : http://$lan_ip:$PORT"
+# Satu HP biasanya punya dua alamat (WiFi dan hotspot). Semua dicetak supaya
+# user tahu mana yang bisa dibuka dari perangkat lain.
+for lan_ip in $(ip -4 addr show 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | grep -v '^127\.'); do
+  echo "Panel jaringan: http://$lan_ip:$PORT"
+done
 echo "Login awal  : admin / admin123  (segera ganti di menu Ganti password)"
 echo "Kontrol     : bash scripts/whizy.sh start|stop|restart|update|status|logs"
 echo "Ganti port  : bash scripts/whizy.sh restart 3000"

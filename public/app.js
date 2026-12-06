@@ -147,9 +147,17 @@ async function loadStatus() {
   // baterai mini grid
   setText('sys-host', data.hostname);
   state.ips = Array.isArray(data.ips) ? data.ips : [];
+  state.ipEntries = Array.isArray(data.ipEntries) ? data.ipEntries : [];
   setText('spec-platform', data.platform || '—');
   setText('spec-load', Array.isArray(data.loadavg) ? data.loadavg.map((n) => Number(n).toFixed(2)).join(' · ') : '—');
-  setText('spec-ip', data.ips.length ? data.ips.join(', ') : 'tidak ada');
+  // Dua alamat sering muncul (WiFi dan hotspot). Interface-nya ikut ditulis
+  // supaya jelas mana yang harus dibuka dari HP lain.
+  setText(
+    'spec-ip',
+    state.ipEntries.length
+      ? state.ipEntries.map((entry) => `${entry.address}${entry.name ? ` (${entry.name})` : ''}`).join('\n')
+      : 'tidak ada',
+  );
 
   // sistem mini grid
   const model = data.cpuModel || `${data.platform} ${data.arch}`;
@@ -219,9 +227,13 @@ async function loadApps() {
 
 let activeApp = null;
 
+function appUrlsFor(item) {
+  const ips = (state.ips && state.ips.length ? state.ips : [location.hostname]).filter(Boolean);
+  return ips.map((ip) => `http://${ip}:${item.port}`);
+}
+
 function appUrlFor(item) {
-  const ip = (state.ips && state.ips[0]) || location.hostname;
-  return `http://${ip}:${item.port}`;
+  return (item.url || appUrlsFor(item)[0]) ?? '';
 }
 
 function openAppDialog(item) {
@@ -246,6 +258,17 @@ function openAppDialog(item) {
   const link = document.getElementById('app-url');
   link.textContent = url;
   link.href = url;
+
+  // Panel sering punya dua alamat (WiFi dan tethering). Tampilkan semuanya
+  // supaya tidak perlu menebak IP mana yang bisa dibuka dari HP lain.
+  const extra = document.getElementById('app-url-extra');
+  const others = appUrlsFor(item).filter((candidate) => candidate !== url);
+  extra.replaceChildren(
+    ...others.map((candidate) =>
+      el('a', { class: 'app-url mono', href: candidate, target: '_blank', rel: 'noreferrer' }, candidate),
+    ),
+  );
+  extra.hidden = others.length === 0;
 
   const cred = document.getElementById('app-cred');
   if (item.credentials) {
@@ -276,13 +299,20 @@ function openAppDialog(item) {
 
   document.getElementById('app-stop').disabled = Boolean(item.unsupported);
 
+  const uninstall = document.getElementById('app-uninstall');
+  uninstall.hidden = Boolean(item.unsupported) || !item.installed;
+
   dialog.showModal();
 }
 
 async function appAction(name, action) {
-  // Server sudah memasang otomatis kalau folder kerja belum ada, jadi klien
-  // cukup mengirim satu perintah dan menampilkan log kalau gagal.
-  const label = action === 'start' ? 'menjalankan' : action === 'stop' ? 'menghentikan' : 'memasang';
+  const labels = {
+    start: 'menjalankan',
+    stop: 'menghentikan',
+    install: 'memasang',
+    uninstall: 'menghapus',
+  };
+  const label = labels[action] || action;
   toast(`${label} ${name}…`);
   try {
     await api(`/api/apps/${name}/${action}`, { method: 'POST' });
@@ -293,6 +323,8 @@ async function appAction(name, action) {
       toast(`${name} jalan di ${appUrlFor(fresh)}`);
     } else if (action === 'install') {
       toast(`${name} terpasang`);
+    } else if (action === 'uninstall') {
+      toast(`${name} dihapus`);
     } else {
       toast(`${name}: ${action} selesai`);
     }
@@ -837,6 +869,13 @@ async function setupDashboard() {
   });
   document.getElementById('app-logs').addEventListener('click', () => {
     if (activeApp) appLogs(activeApp.name);
+  });
+  document.getElementById('app-uninstall').addEventListener('click', async () => {
+    if (!activeApp) return;
+    const name = activeApp.name;
+    // Hapus folder kerja tidak bisa dibatalkan, jadi minta konfirmasi dulu.
+    if (!window.confirm(`Hapus ${name}? Folder dan isinya akan dibuang.`)) return;
+    await appAction(name, 'uninstall');
   });
   document.getElementById('app-install').addEventListener('click', async () => {
     if (!activeApp) return;

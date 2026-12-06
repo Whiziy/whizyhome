@@ -64,6 +64,20 @@ alive() {
   kill -0 "$pid" 2>/dev/null
 }
 
+# Server mencetak sebabnya ke log (misal port dipakai LenzNode). Tanpa ini
+# user hanya melihat "gagal start" lalu browser menampilkan connection refused.
+start_failure_hint() {
+  local tail_log
+  tail_log="$(tail -n 6 "$LOG_FILE" 2>/dev/null)"
+  if [ -n "$tail_log" ]; then
+    echo "$tail_log" | sed 's/^/   /' >&2
+  fi
+  if echo "$tail_log" | grep -q 'EADDRINUSE\|sudah dipakai'; then
+    echo "   Port $PORT sedang dipakai proses lain. Coba: bash scripts/whizy.sh restart 8090" >&2
+  fi
+  echo "   Log lengkap: $LOG_FILE" >&2
+}
+
 start() {
   if alive; then
     local running
@@ -91,11 +105,13 @@ start() {
   if alive; then
     echo "$PORT" >"$PORT_FILE"
     echo "Panel berjalan di http://127.0.0.1:$PORT (PID $(cat "$PID_FILE"))"
-    lan_ip="$(ip -4 addr show 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | grep -v '^127\.' | head -n 1)"
-    [ -n "$lan_ip" ] && echo "Panel WiFi   di http://$lan_ip:$PORT"
+    for lan_ip in $(ip -4 addr show 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | grep -v '^127\.'); do
+      echo "Panel WiFi   di http://$lan_ip:$PORT"
+    done
     return 0
   fi
   echo "Panel gagal start. Cek $LOG_FILE" >&2
+  start_failure_hint
   return 1
 }
 

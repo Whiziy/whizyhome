@@ -523,6 +523,13 @@ h1 {
   white-space: nowrap;
 }
 
+/* Satu perangkat sering punya dua alamat (WiFi dan hotspot), jadi sel IP
+   dibiarkan turun baris daripada dipotong jadi satu. */
+#spec-ip {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .meter {
   height: 3px;
   border-radius: 2px;
@@ -590,6 +597,19 @@ h1 {
   padding: 6px 11px;
   font-size: 12.5px;
   border-radius: 8px;
+}
+
+/* Hapus folder tidak bisa dibatalkan, jadi tombolnya tidak boleh terlihat
+   sama dengan tombol biasa. */
+.btn.danger {
+  color: #e8837a;
+  border-color: rgba(232, 131, 122, 0.32);
+}
+
+.btn.danger:hover {
+  color: #f0978f;
+  border-color: rgba(232, 131, 122, 0.6);
+  background: rgba(232, 131, 122, 0.08);
 }
 
 .btn:disabled {
@@ -859,6 +879,13 @@ h1 {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.app-url-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
 }
 
 .app-cred {
