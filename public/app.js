@@ -221,8 +221,20 @@ async function loadApps() {
           ),
           el(
             'span',
-            { class: `pill ${item.status === 'running' ? 'ok' : item.installed ? '' : 'warn'}` },
-            item.unsupported ? 'n/a' : item.status === 'running' ? 'jalan' : item.installed ? 'berhenti' : 'pasang',
+            {
+              class: `pill ${
+                item.status === 'running' ? 'ok' : item.status === 'zombie' ? 'warn' : item.installed ? '' : 'warn'
+              }`,
+            },
+            item.unsupported
+              ? 'n/a'
+              : item.status === 'running'
+                ? 'jalan'
+                : item.status === 'zombie'
+                  ? 'port tertutup'
+                  : item.installed
+                    ? 'berhenti'
+                    : 'pasang',
           ),
         ),
       ),
@@ -255,7 +267,13 @@ function openAppDialog(item) {
   setText('app-subtitle', item.tagline || item.name);
   setText('app-desc', item.description || '');
   setText('app-port', item.port ?? '—');
-  setText('app-status', item.status === 'running' ? 'Berjalan' : 'Berhenti');
+  const statusText =
+    item.status === 'running'
+      ? 'Berjalan'
+      : item.status === 'zombie'
+        ? 'Port tertutup'
+        : 'Berhenti';
+  setText('app-status', statusText);
   setText('app-version', item.version || '—');
 
   const mark = document.getElementById('app-mark');
@@ -293,8 +311,11 @@ function openAppDialog(item) {
   log.textContent = '';
 
   document.getElementById('app-stop').disabled = false;
-  document.getElementById('app-stop').textContent = item.status === 'running' ? 'Stop (Hentikan)' : 'Jalankan';
-  document.getElementById('app-stop').dataset.action = item.status === 'running' ? 'stop' : 'start';
+  // Proses zombie (hidup tapi port tertutup) harus ditawari Jalankan ulang,
+  // bukan Stop, karena Stop tidak memperbaiki apa pun.
+  const running = item.status === 'running';
+  document.getElementById('app-stop').textContent = running ? 'Stop (Hentikan)' : 'Jalankan';
+  document.getElementById('app-stop').dataset.action = running ? 'stop' : 'start';
 
   const install = document.getElementById('app-install');
   if (item.unsupported) {

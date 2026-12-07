@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import { defaultShell, shellArgs, shellOptions } from './shell.js';
@@ -203,6 +204,107 @@ export function writeAllowScripts(cwd, allowScripts) {
 // node_modules dari percobaan sebelumnya. Sisa itu dibuang lalu diulang sekali.
 function needsFreshModules(log) {
   return /npm error code ENOTEMPTY|npm error code EEXIST/.test(log);
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** True kalau ada proses yang benar-benar menerima koneksi di port itu. */
+export function probePort(port, timeoutMs = 800) {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: '127.0.0.1', port });
+    const done = (ok) => {
+      socket.destroy();
+      resolve(ok);
+    };
+    socket.setTimeout(timeoutMs, () => done(false));
+    socket.once('connect', () => done(true));
+    socket.once('error', () => done(false));
+  });
+}
+
+/**
+ * Alamat tempat port benar-benar listen. Aplikasi yang hanya listen di
+ * 127.0.0.1 bisa diakses dari HP itu sendiri lewat localhost, tapi selalu
+ * "connection refused" dari perangkat lain. Itu tidak terlihat dari probe
+ * localhost, jadi daftar binding dibaca langsung.
+ * `null` berarti tidak bisa diperiksa, dan pemanggil jangan mengarang jawaban.
+ */
+export function portBindings(port) {
+  const parse = (text) => {
+    const out = [];
+    for (const line of text.split('\n')) {
+      if (!/LISTEN/i.test(line)) continue;
+      // ss menaruh alamat lokal di kolom 4, netstat di kolom 2. Cari token
+      // pertama yang port-nya cocok, karena kolom peer selalu port lain atau '*'.
+      for (const token of line.trim().split(/\s+/)) {
+        const at = token.lastIndexOf(':');
+        if (at === -1) continue;
+        if (Number(token.slice(at + 1)) !== port) continue;
+        const address = token.slice(0, at).replace(/^\[|\]$/g, '');
+        if (address) out.push(address);
+        break;
+      }
+    }
+    return out;
+  };
+
+  for (const [cmd, args] of [
+    ['ss', ['-ltn']],
+    ['netstat', ['-ltn']],
+    ['netstat', ['-an']],
+  ]) {
+    try {
+      const text = execFileSync(cmd, args, { encoding: 'utf8', timeout: 4000 });
+      const found = parse(text);
+      if (found.length) return found;
+    } catch {}
+  }
+  return null;
+}
+
+/** `null` kalau tidak bisa dipastikan, supaya UI tidak menuduh tanpa bukti. */
+export function listeningOnLan(port) {
+  const bindings = portBindings(port);
+  if (!bindings) return null;
+  return bindings.some((address) => {
+    const clean = address.replace(/^\[|\]$/g, '');
+    return clean === '0.0.0.0' || clean === '*' || clean === '::' || clean === '';
+  });
+}
+
+/**
+ * `startApp` hanya tahu prosesnya sudah dibuat, bukan bahwa aplikasinya benar
+ * melayani port. Tanpa cek ini UI menulis "Berjalan" padahal browser dapat
+ * ERR_CONNECTION_REFUSED, dan penyebabnya tidak pernah muncul di layar.
+ */
+export async function startAppVerified(scope, name, { waitMs = 45000 } = {}) {
+  const manifest = getManifest(scope.rootDir, name);
+  let started = startApp(scope, name);
+  if (!manifest) return started;
+
+  // Proses yang masih hidup tapi portnya tertutup (zombie) tidak boleh
+  // dianggap sudah jalan. Hentikan dulu, lalu spawn ulang.
+  if (started.already) {
+    if (await probePort(manifest.port, 600)) return started;
+    stopApp(scope, name);
+    await wait(300);
+    started = startApp(scope, name);
+  }
+
+  const deadline = Date.now() + waitMs;
+  while (Date.now() < deadline) {
+    if (!alive(started.pid)) break;
+    if (await probePort(manifest.port)) return started;
+    await wait(500);
+  }
+
+  const log = appLogs(scope.home, name, 30);
+  stopApp(scope, name);
+  const error = new Error(
+    `${name} gagal melayani port ${manifest.port}. ${alive(started.pid) ? 'Proses jalan tapi port tidak terbuka.' : 'Proses berhenti sendiri.'}`,
+  );
+  error.log = log;
+  throw error;
 }
 
 export function installApp({ rootDir, home }, name, { timeoutMs = 600000 } = {}) {

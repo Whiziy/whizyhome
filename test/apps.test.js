@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { appCwd, appInstalled, listApps, uninstallApp, validateManifest, writeAllowScripts } from '../src/apps.js';
+import { appCwd, appInstalled, listApps, listeningOnLan, startAppVerified, uninstallApp, validateManifest, writeAllowScripts } from '../src/apps.js';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
 
@@ -106,4 +106,42 @@ test('uninstallApp refuses to delete the home itself', () => {
   const manifest = { name: 'immich', cwd: home };
   assert.throws(() => uninstallApp({ rootDir, home }, 'immich'), /di luar/);
   assert.equal(fs.existsSync(home), true);
+});
+
+test('startAppVerified reports a process that exits without opening its port', async () => {
+  const home = tempHome();
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'whizy-root-'));
+  fs.mkdirSync(path.join(rootDir, 'apps'));
+  fs.writeFileSync(
+    path.join(rootDir, 'apps', 'dead.json'),
+    JSON.stringify({
+      name: 'dead',
+      port: 45999,
+      cwd: '$WHIZY_HOME/apps/dead',
+      install: 'echo install',
+      start: 'exit 3',
+    }),
+  );
+  fs.mkdirSync(path.join(home, 'apps', 'dead'), { recursive: true });
+
+  await assert.rejects(
+    () => startAppVerified({ rootDir, home }, 'dead', { waitMs: 4000 }),
+    /gagal melayani port 45999/,
+  );
+});
+
+test('listeningOnLan tells a wildcard bind from a loopback-only bind', async () => {
+  const net = await import('node:net');
+  const open = (port, host) =>
+    new Promise((resolve) => {
+      const server = net.createServer().listen(port, host, () => resolve(server));
+    });
+
+  const wildcard = await open(45971, '0.0.0.0');
+  assert.equal(listeningOnLan(45971), true);
+  wildcard.close();
+
+  const loopback = await open(45972, '127.0.0.1');
+  assert.equal(listeningOnLan(45972), false);
+  loopback.close();
 });

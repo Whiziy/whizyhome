@@ -5,7 +5,10 @@ import {
   getManifest,
   installApp,
   listApps,
+  listeningOnLan,
+  probePort,
   startApp,
+  startAppVerified,
   stopApp,
   uninstallApp,
 } from '../apps.js';
@@ -14,7 +17,20 @@ export function registerAppRoutes(app, { config, guard, rootDir }) {
   const db = app.db;
   const scope = { rootDir, home: config.home };
 
-  app.get('/api/apps', { preHandler: guard }, async () => ({ apps: listApps(scope) }));
+  app.get('/api/apps', { preHandler: guard }, async () => {
+    // Status "Berjalan" harus berarti portnya benar-benar menerima koneksi.
+    // Proses yang hidup tapi tidak listen hanya menipu dan berakhir di
+    // ERR_CONNECTION_REFUSED di browser.
+    const apps = listApps(scope);
+    const probed = await Promise.all(
+      apps.map(async (item) => {
+        if (item.status !== 'running' || !item.port) return item;
+        if (!(await probePort(item.port, 600))) return { ...item, status: 'zombie' };
+        return { ...item, lan: listeningOnLan(item.port) };
+      }),
+    );
+    return { apps: probed };
+  });
 
   app.post('/api/apps/:name/start', { preHandler: guard }, async (req, reply) => {
     try {
@@ -30,11 +46,11 @@ export function registerAppRoutes(app, { config, guard, rootDir }) {
           });
         }
       }
-      const result = startApp(scope, req.params.name);
+      const result = await startAppVerified(scope, req.params.name);
       audit(db, { action: 'app.start', detail: req.params.name, ip: req.ip });
       return result;
     } catch (error) {
-      return reply.code(400).send({ error: error.message });
+      return reply.code(400).send({ error: error.message, log: error.log || null });
     }
   });
 
