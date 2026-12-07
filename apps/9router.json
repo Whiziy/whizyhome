@@ -6,8 +6,10 @@
   "port": 20128,
   "env": {
     "PORT": "20128",
-    "HOSTNAME": "0.0.0.0"
+    "HOSTNAME": "0.0.0.0",
+    "INITIAL_PASSWORD": "123456"
   },
+  "credentials": "Password awal: 123456",
   "allowScripts": {
     "9router": true
   },
