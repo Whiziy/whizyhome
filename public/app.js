@@ -298,6 +298,19 @@ function openAppDialog(item) {
   );
   extra.hidden = others.length === 0;
 
+  // Aplikasi yang hanya listen di 127.0.0.1 bisa dibuka dari HP itu sendiri,
+  // tapi dari HP lain selalu refused. Sebutkan, jangan biarkan user menebak.
+  const note = document.getElementById('app-url-note');
+  if (item.status === 'running' && item.lan === false) {
+    note.textContent = 'Aplikasi ini hanya menerima koneksi dari HP ini (127.0.0.1), jadi alamat di atas tidak bisa dibuka dari perangkat lain.';
+    note.hidden = false;
+  } else if (item.status === 'zombie') {
+    note.textContent = 'Proses masih hidup tapi port-nya tidak menerima koneksi. Klik Jalankan ulang.';
+    note.hidden = false;
+  } else {
+    note.hidden = true;
+  }
+
   const cred = document.getElementById('app-cred');
   if (item.credentials) {
     cred.textContent = `Kata sandi bawaan: ${item.credentials}`;
