@@ -3,7 +3,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { appCwd, appInstalled, listApps, listeningOnLan, startAppVerified, uninstallApp, validateManifest, writeAllowScripts } from '../src/apps.js';
+import {
+  appCwd,
+  appInstalled,
+  listApps,
+  listeningOnLan,
+  probePort,
+  startApp,
+  startAppVerified,
+  stopAppAndWait,
+  uninstallApp,
+  validateManifest,
+  writeAllowScripts,
+} from '../src/apps.js';
 
 const rootDir = path.resolve(import.meta.dirname, '..');
 
@@ -144,4 +156,44 @@ test('listeningOnLan tells a wildcard bind from a loopback-only bind', async () 
   const loopback = await open(45972, '127.0.0.1');
   assert.equal(listeningOnLan(45972), false);
   loopback.close();
+});
+
+test('stopAppAndWait frees the port a running app holds', async () => {
+  const home = tempHome();
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'whizy-root-'));
+  const dir = path.join(home, 'apps', 'live');
+  fs.mkdirSync(path.join(rootDir, 'apps'), { recursive: true });
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, 'server.mjs'),
+    "import http from 'node:http';\nhttp.createServer((_, res) => res.end('ok')).listen(45981, '0.0.0.0');\n",
+  );
+  fs.writeFileSync(
+    path.join(rootDir, 'apps', 'live.json'),
+    JSON.stringify({
+      name: 'live',
+      port: 45981,
+      cwd: '$WHIZY_HOME/apps/live',
+      install: 'echo install',
+      start: 'node server.mjs',
+    }),
+  );
+
+  const scope = { rootDir, home };
+  startApp(scope, 'live');
+  const deadline = Date.now() + 15000;
+  while (Date.now() < deadline && !(await probePort(45981))) await new Promise((r) => setTimeout(r, 250));
+  assert.equal(await probePort(45981), true);
+
+  const result = await stopAppAndWait(scope, 'live', { waitMs: 6000 });
+  assert.equal(result.ok, true);
+  assert.equal(await probePort(45981), false);
+  assert.equal(fs.existsSync(path.join(home, 'run', 'live.pid')), false);
+});
+
+test('stopAppAndWait reports success when nothing is running', async () => {
+  const home = tempHome();
+  const result = await stopAppAndWait({ home, rootDir }, 'nextcloud', { waitMs: 200 });
+  assert.equal(result.ok, true);
+  assert.equal(result.stopped, false);
 });

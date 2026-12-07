@@ -25,6 +25,7 @@ import { registerProcRoutes } from './src/routes/proc.js';
 import { registerFileRoutes } from './src/routes/files.js';
 import { registerOpsRoutes } from './src/routes/ops.js';
 import { attachTerminal } from './src/terminal.js';
+import { stopAllApps } from './src/apps.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, 'public');
@@ -144,6 +145,22 @@ async function main() {
   for (const entry of lan) {
     console.log(`           http://${entry.address}:${config.port} (${entry.name})`);
   }
+
+  // Aplikasi dijalankan detached, jadi tanpa ini 9router dan kawan-kawan tetap
+  // hidup setelah panel dihentikan dan portnya tidak bisa dipakai lagi.
+  let stopping = false;
+  const shutdown = async () => {
+    if (stopping) return;
+    stopping = true;
+    const results = await stopAllApps({ home: config.home, rootDir: here });
+    for (const item of results) {
+      if (item.ok) console.log(`app berhenti: ${item.name}`);
+      else console.error(`app masih hidup: ${item.name}`);
+    }
+    process.exit(0);
+  };
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -117,10 +117,34 @@ start() {
   return 1
 }
 
+# Aplikasi (9router dan lainnya) dijalankan detached, jadi mematikan panel
+# tidak otomatis mematikan mereka. Panel biasanya sudah membersihkan sendiri;
+# ini jaring pengaman kalau panel mati paksa atau handler-nya tidak sempat jalan.
+stop_apps() {
+  local dir="$HOME_DIR/run"
+  [ -d "$dir" ] || return 0
+  local file pid
+  for file in "$dir"/*.pid; do
+    [ -e "$file" ] || continue
+    pid="$(cat "$file" 2>/dev/null)"
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+      kill -TERM "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null
+      for _ in $(seq 1 20); do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.25
+      done
+      kill -0 "$pid" 2>/dev/null && { kill -KILL "-$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null; }
+      echo "   aplikasi $(basename "$file" .pid) dihentikan"
+    fi
+    rm -f "$file"
+  done
+}
+
 stop() {
   if ! alive; then
     echo "Panel tidak berjalan."
     rm -f "$PID_FILE"
+    stop_apps
     return 0
   fi
   local pid
@@ -132,6 +156,7 @@ stop() {
   done
   kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null
   rm -f "$PID_FILE"
+  stop_apps
   echo "Panel dihentikan."
 }
 

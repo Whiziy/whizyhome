@@ -286,7 +286,7 @@ export async function startAppVerified(scope, name, { waitMs = 45000 } = {}) {
   // dianggap sudah jalan. Hentikan dulu, lalu spawn ulang.
   if (started.already) {
     if (await probePort(manifest.port, 600)) return started;
-    stopApp(scope, name);
+    await stopAppAndWait(scope, name);
     await wait(300);
     started = startApp(scope, name);
   }
@@ -299,7 +299,7 @@ export async function startAppVerified(scope, name, { waitMs = 45000 } = {}) {
   }
 
   const log = appLogs(scope.home, name, 30);
-  stopApp(scope, name);
+  await stopAppAndWait(scope, name, { waitMs: 3000 });
   const error = new Error(
     `${name} gagal melayani port ${manifest.port}. ${alive(started.pid) ? 'Proses jalan tapi port tidak terbuka.' : 'Proses berhenti sendiri.'}`,
   );
@@ -410,15 +410,135 @@ export function stopApp({ home }, name) {
   } catch {
     return { ok: true, stopped: false };
   }
-  if (alive(pid)) {
-    try {
-      process.kill(-pid, 'SIGTERM');
-    } catch {
-      try {
-        process.kill(pid, 'SIGTERM');
-      } catch {}
-    }
-  }
+  if (alive(pid)) signalTree(pid, 'SIGTERM');
   fs.rmSync(pidPath, { force: true });
   return { ok: true, stopped: true };
+}
+
+/** Kirim sinyal ke seluruh grup proses, lalu ke pid tunggal sebagai cadangan. */
+function signalTree(pid, signal) {
+  // Windows tidak punya process group seperti POSIX, jadi anak proses harus
+  // dibunuh lewat taskkill /T. Tanpa ini node anak tetap memegang port.
+  if (process.platform === 'win32') {
+    try {
+      execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+        stdio: 'ignore',
+        timeout: 8000,
+      });
+      return true;
+    } catch {}
+  }
+  // Aplikasi di-spawn detached, jadi satu grup proses berisi shell dan node.
+  try {
+    process.kill(-pid, signal);
+    return true;
+  } catch {}
+  try {
+    process.kill(pid, signal);
+    return true;
+  } catch {}
+  return false;
+}
+
+/** Pemilik port menurut `ss -ltnp` atau `lsof`. `null` kalau tidak terbaca. */
+function pidOnPort(port) {
+  try {
+    const text = execFileSync('ss', ['-ltnp'], { encoding: 'utf8', timeout: 4000 });
+    for (const line of text.split('\n')) {
+      if (!/LISTEN/i.test(line)) continue;
+      if (!line.includes(`:${port}`)) continue;
+      const found = line.match(/pid=(\d+)/);
+      if (found) return Number(found[1]);
+    }
+  } catch {}
+  // netstat -ano menaruh PID di kolom terakhir dan tersedia di Windows.
+  try {
+    const text = execFileSync('netstat', ['-ano'], { encoding: 'utf8', timeout: 5000 });
+    for (const line of text.split('\n')) {
+      if (!/LISTEN/i.test(line)) continue;
+      const parts = line.trim().split(/\s+/);
+      if (parts.length < 4) continue;
+      const at = parts[1].lastIndexOf(':');
+      if (at === -1) continue;
+      if (Number(parts[1].slice(at + 1)) !== port) continue;
+      const pid = Number(parts[parts.length - 1]);
+      if (Number.isFinite(pid) && pid > 0) return pid;
+    }
+  } catch {}
+  try {
+    const text = execFileSync('lsof', ['-ti', `tcp:${port}`, '-sTCP:LISTEN'], {
+      encoding: 'utf8',
+      timeout: 4000,
+    });
+    const pid = Number(text.trim().split('\n')[0]);
+    if (Number.isFinite(pid) && pid > 0) return pid;
+  } catch {}
+  return null;
+}
+
+/**
+ * `stopApp` hanya mengirim satu SIGTERM. Server Next.js seperti 9router bisa
+ * butuh beberapa detik, dan kalau pid file sudah basi prosesnya tidak tersentuh
+ * sama sekali. Versi ini menunggu, naik ke SIGKILL, lalu memeriksa portnya.
+ */
+export async function stopAppAndWait({ home, rootDir }, name, { waitMs = 8000 } = {}) {
+  if (!NAME.test(name)) throw new Error('Nama aplikasi tidak valid');
+  const pidPath = pidFile(home, name);
+  const manifest = rootDir ? getManifest(rootDir, name) : null;
+
+  let pid = null;
+  try {
+    pid = Number(fs.readFileSync(pidPath, 'utf8').trim()) || null;
+  } catch {}
+
+  if (pid && alive(pid)) {
+    signalTree(pid, 'SIGTERM');
+    const deadline = Date.now() + waitMs;
+    while (Date.now() < deadline && alive(pid)) await wait(250);
+    if (alive(pid)) {
+      signalTree(pid, 'SIGKILL');
+      const hard = Date.now() + 3000;
+      while (Date.now() < hard && alive(pid)) await wait(150);
+    }
+  }
+
+  // Panel bisa restart sementara aplikasinya tetap hidup. Kalau begitu pid file
+  // sudah hilang, jadi pemilik port dicari langsung.
+  if (manifest?.port && (await probePort(manifest.port, 400))) {
+    const holder = pidOnPort(manifest.port);
+    if (holder) {
+      signalTree(holder, 'SIGTERM');
+      const deadline = Date.now() + 4000;
+      while (Date.now() < deadline && alive(holder)) await wait(200);
+      if (alive(holder)) signalTree(holder, 'SIGKILL');
+      const hard = Date.now() + 3000;
+      while (Date.now() < hard && alive(holder)) await wait(150);
+    }
+  }
+
+  fs.rmSync(pidPath, { force: true });
+
+  const stillOpen = manifest?.port ? await probePort(manifest.port, 500) : false;
+  return { ok: !stillOpen, stopped: Boolean(pid), port: manifest?.port || null, stillOpen };
+}
+
+/** Dipakai saat panel dimatikan supaya aplikasi tidak tertinggal. */
+export async function stopAllApps({ home, rootDir }, { waitMs = 6000 } = {}) {
+  let names = [];
+  try {
+    names = fs
+      .readdirSync(path.join(home, 'run'))
+      .filter((file) => file.endsWith('.pid'))
+      .map((file) => file.slice(0, -4));
+  } catch {}
+  const results = [];
+  for (const name of names) {
+    if (!NAME.test(name)) continue;
+    try {
+      results.push({ name, ...(await stopAppAndWait({ home, rootDir }, name, { waitMs })) });
+    } catch (error) {
+      results.push({ name, ok: false, error: error.message });
+    }
+  }
+  return results;
 }

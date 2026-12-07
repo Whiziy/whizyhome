@@ -9,7 +9,7 @@ import {
   probePort,
   startApp,
   startAppVerified,
-  stopApp,
+  stopAppAndWait,
   uninstallApp,
 } from '../apps.js';
 
@@ -56,8 +56,13 @@ export function registerAppRoutes(app, { config, guard, rootDir }) {
 
   app.post('/api/apps/:name/stop', { preHandler: guard }, async (req, reply) => {
     try {
-      const result = stopApp(scope, req.params.name);
+      const result = await stopAppAndWait(scope, req.params.name);
       audit(db, { action: 'app.stop', detail: req.params.name, ip: req.ip });
+      if (!result.ok) {
+        return reply.code(409).send({
+          error: `${req.params.name} masih memakai port ${result.port}. Coba lagi sebentar.`,
+        });
+      }
       return result;
     } catch (error) {
       return reply.code(400).send({ error: error.message });
@@ -77,6 +82,9 @@ export function registerAppRoutes(app, { config, guard, rootDir }) {
 
   app.post('/api/apps/:name/uninstall', { preHandler: guard }, async (req, reply) => {
     try {
+      // Hentikan dulu sampai prosesnya benar-benar hilang, baru foldernya
+      // dibuang. Kalau tidak, file bisa dibuka ulang oleh proses yang masih hidup.
+      await stopAppAndWait(scope, req.params.name);
       const result = uninstallApp(scope, req.params.name);
       audit(db, { action: 'app.uninstall', detail: req.params.name, ip: req.ip });
       return result;
