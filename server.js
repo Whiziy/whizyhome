@@ -26,6 +26,7 @@ import { registerFileRoutes } from './src/routes/files.js';
 import { registerOpsRoutes } from './src/routes/ops.js';
 import { attachTerminal } from './src/terminal.js';
 import { stopAllApps } from './src/apps.js';
+import { startTunnel, stopTunnel } from './src/tunnel.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, 'public');
@@ -146,6 +147,17 @@ async function main() {
     console.log(`           http://${entry.address}:${config.port} (${entry.name})`);
   }
 
+  // Named tunnel memakai domain tetap. Tanpa dinyalakan ulang di sini, situs
+  // mati setiap panel restart dan Cloudflare menjawab 502.
+  if (config.tunnel?.mode === 'named' && config.tunnel.hostname && config.tunnel.credentialsFile) {
+    try {
+      startTunnel(config);
+      console.log(`tunnel https://${config.tunnel.hostname} dinyalakan`);
+    } catch (error) {
+      console.error(`tunnel gagal dinyalakan: ${error.message}`);
+    }
+  }
+
   // Aplikasi dijalankan detached, jadi tanpa ini 9router dan kawan-kawan tetap
   // hidup setelah panel dihentikan dan portnya tidak bisa dipakai lagi.
   let stopping = false;
@@ -157,6 +169,7 @@ async function main() {
       if (item.ok) console.log(`app berhenti: ${item.name}`);
       else console.error(`app masih hidup: ${item.name}`);
     }
+    stopTunnel(config.home, config);
     process.exit(0);
   };
   process.on('SIGINT', () => shutdown('SIGINT'));

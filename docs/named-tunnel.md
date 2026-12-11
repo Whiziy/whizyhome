@@ -34,11 +34,13 @@ credentials-file: /data/data/com.termux/files/home/.cloudflared/<UUID>.json
 
 ingress:
   - hostname: whizyhome.domainanda.com
-    service: http://127.0.0.1:8090
+    service: http://127.0.0.1:8080
   - service: http_status:404
 ```
 
 Baris terakhir wajib ada. Tanpa catch-all, cloudflared menolak config.
+
+Angka di `service:` harus sama dengan port panel saat ini. Kalau panel jalan di 3000, tulis `http://127.0.0.1:3000`. Panel menyamakan baris ini sendiri setiap kali named tunnel dinyalakan, jadi salah port tidak lagi berakhir 502.
 
 Catatan sertifikat: Universal SSL Cloudflare hanya mencakup satu level subdomain. `panel.domainanda.com` dapat sertifikat, `panel.whizy.domainanda.com` tidak, kecuali memakai Total TLS (berbayar). Pakai satu level saja.
 
@@ -104,6 +106,6 @@ Kembalikan `mode` menjadi `quick` di `config.json`, kosongkan `hostname`, lalu `
 ## Kalau gagal
 
 - `TLS handshake failure` di browser: subdomain terlalu dalam, atau sertifikat belum terbit. Tunggu beberapa menit, lalu cek tab SSL/TLS di dashboard Cloudflare.
-- `failed to connect to origin`: panel tidak jalan di port yang dituju. Cek `curl http://127.0.0.1:8090/api/health`.
+- `failed to connect to origin`: panel tidak jalan di port yang dituju. Cek `curl http://127.0.0.1:8080/api/health` dengan angka port panel Anda.
 - `Unauthorized: tunnel not found`: nama tunnel di config berbeda dengan hasil `cloudflared tunnel list`.
-- Tunnel hidup tapi 502: cloudflared jalan, panel mati. Cek `~/.whizyhome/logs/panel.log`.
+- Tunnel hidup tapi 502: cloudflared jalan, originnya tidak. Biasanya port di `service:` berbeda dengan port panel. Panel memperbaikinya sendiri saat named tunnel dinyalakan, jadi cukup jalankan ulang panel. Cek juga `~/.whizyhome/logs/cloudflared.log` dan `~/.whizyhome/logs/panel.log`.

@@ -146,11 +146,26 @@ stop_apps() {
   done
 }
 
+stop_tunnel() {
+  local file="$HOME_DIR/tunnel.json"
+  [ -f "$file" ] || return 0
+  local pid
+  pid="$(sed -n 's/.*"pid": *\([0-9][0-9]*\).*/\1/p' "$file" 2>/dev/null | head -n 1)"
+  [ -n "$pid" ] || return 0
+  kill -0 "$pid" 2>/dev/null || return 0
+  # Hanya proses cloudflared yang dibunuh, supaya pid yang sudah dipakai ulang
+  # oleh aplikasi lain tidak ikut kena.
+  grep -qi cloudflared "/proc/$pid/cmdline" 2>/dev/null || return 0
+  kill -TERM "$pid" 2>/dev/null
+  echo "   tunnel cloudflared dihentikan"
+}
+
 stop() {
   if ! alive; then
     echo "Panel tidak berjalan."
     rm -f "$PID_FILE"
     stop_apps
+    stop_tunnel
     return 0
   fi
   local pid
@@ -163,6 +178,7 @@ stop() {
   kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null
   rm -f "$PID_FILE"
   stop_apps
+  stop_tunnel
   echo "Panel dihentikan."
 }
 

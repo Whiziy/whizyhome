@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { parseQuickUrl, readState, tunnelStatus } from '../src/tunnel.js';
+import { parseQuickUrl, readState, repairIngress, tunnelStatus } from '../src/tunnel.js';
 
 function tempHome() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'whizy-'));
@@ -49,4 +49,49 @@ test('tunnelStatus exposes the named hostname from config', () => {
   });
   assert.equal(status.mode, 'named');
   assert.equal(status.hostname, 'whizyhome.example.com');
+});
+
+function namedConfig(text) {
+  const home = tempHome();
+  const file = path.join(home, 'cloudflared.yml');
+  fs.writeFileSync(file, text);
+  return { home, file, tunnel: { mode: 'named', hostname: 'whizy.home', credentialsFile: file } };
+}
+
+test('repairIngress points the service at the current panel port', () => {
+  const config = namedConfig(
+    [
+      'tunnel: whizyhome',
+      'ingress:',
+      '  - hostname: whizy.home',
+      '    service: http://127.0.0.1:8090',
+      '  - hostname: lain.home',
+      '    service: http://127.0.0.1:9999',
+      '  - service: http_status:404',
+      '',
+    ].join('\n'),
+  );
+
+  const result = repairIngress(3000, config);
+  assert.equal(result.changed, true);
+  assert.equal(result.from, 'http://127.0.0.1:8090');
+
+  const text = fs.readFileSync(config.file, 'utf8');
+  assert.match(text, /hostname: whizy\.home\n\s+service: http:\/\/127\.0\.0\.1:3000/);
+  assert.match(text, /hostname: lain\.home\n\s+service: http:\/\/127\.0\.0\.1:9999/);
+});
+
+test('repairIngress leaves a matching service untouched', () => {
+  const config = namedConfig('ingress:\n  - hostname: whizy.home\n    service: http://127.0.0.1:3000\n');
+  const before = fs.readFileSync(config.file, 'utf8');
+  const result = repairIngress(3000, config);
+  assert.equal(result.changed, false);
+  assert.equal(fs.readFileSync(config.file, 'utf8'), before);
+});
+
+test('repairIngress skips a config without our hostname', () => {
+  const config = namedConfig('ingress:\n  - hostname: lain.home\n    service: http://127.0.0.1:3000\n');
+  const result = repairIngress(3000, config);
+  assert.equal(result.changed, false);
+  assert.match(result.reason, /tidak ada/);
 });

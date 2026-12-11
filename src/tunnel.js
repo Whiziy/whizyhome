@@ -82,6 +82,67 @@ export function tunnelStatus(home, config) {
   };
 }
 
+/**
+ * Cloudflare 502 muncul saat named tunnel hidup tapi `service:` di
+ * `~/.cloudflared/config.yml` menunjuk port lain (misalnya 8090 dari panduan
+ * lama), karena cloudflared tidak bisa menghubungi origin. Port panel bisa
+ * berubah, jadi baris service untuk hostname kita disamakan setiap kali
+ * tunnel dinyalakan. Entri hostname lain tidak disentuh.
+ */
+export function repairIngress(port, config) {
+  const file = config.tunnel?.credentialsFile;
+  const hostname = config.tunnel?.hostname;
+  if (!file || !hostname) return { changed: false, reason: 'config named tunnel belum lengkap' };
+
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return { changed: false, reason: `config tidak terbaca: ${file}` };
+  }
+
+  const lines = text.split('\n');
+  const wanted = hostname.toLowerCase();
+  let hostAt = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    const found = lines[i].match(/^\s*-\s*hostname:\s*['"]?([^'"\s#]+)/);
+    if (found && found[1].toLowerCase() === wanted) {
+      hostAt = i;
+      break;
+    }
+  }
+  if (hostAt === -1) return { changed: false, reason: `hostname ${hostname} tidak ada di ${file}` };
+
+  for (let i = hostAt + 1; i < lines.length; i += 1) {
+    if (/^\s*-\s/.test(lines[i])) break;
+    const service = lines[i].match(/^(\s*service:\s*['"]?)(https?:\/\/[^'"\s#]+)(.*)$/);
+    if (!service) continue;
+    const next = `http://127.0.0.1:${port}`;
+    if (service[2] === next) return { changed: false, from: service[2], to: next };
+    lines[i] = `${service[1]}${next}${service[3]}`;
+    fs.writeFileSync(file, lines.join('\n'));
+    return { changed: true, from: service[2], to: next, file };
+  }
+  return { changed: false, reason: `service untuk ${hostname} tidak ada di ${file}` };
+}
+
+/** Sisa cloudflared dari panel lama masih memakai config lama dan bikin 502 bergantian. */
+function stopOrphan(pid) {
+  if (!pid) return false;
+  try {
+    const cmd = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+    if (!cmd.includes('cloudflared')) return false;
+  } catch {
+    return false;
+  }
+  try {
+    process.kill(pid, 'SIGTERM');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function startTunnel(config) {
   const { home, port } = config;
   const mode = config.tunnel?.mode || 'quick';
@@ -90,6 +151,16 @@ export function startTunnel(config) {
   const logFile = path.join(home, 'logs', 'cloudflared.log');
   fs.mkdirSync(path.dirname(logFile), { recursive: true });
   logStream = fs.createWriteStream(logFile, { flags: 'a' });
+
+  if (mode === 'named') {
+    const repaired = repairIngress(port, config);
+    if (repaired.changed) {
+      logStream.write(`--- ingress ${repaired.from} diganti ${repaired.to} ---\n`);
+    }
+    if (stopOrphan(readState(home).pid)) {
+      logStream.write('--- cloudflared sisa panel lama dihentikan ---\n');
+    }
+  }
 
   const args =
     mode === 'named'
