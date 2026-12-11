@@ -64,7 +64,7 @@ alive() {
   kill -0 "$pid" 2>/dev/null
 }
 
-# Server mencetak sebabnya ke log (misal port dipakai LenzNode). Tanpa ini
+# Server mencetak sebabnya ke log (misal port bentrok). Tanpa ini
 # user hanya melihat "gagal start" lalu browser menampilkan connection refused.
 start_failure_hint() {
   local tail_log
@@ -73,9 +73,17 @@ start_failure_hint() {
     echo "$tail_log" | sed 's/^/   /' >&2
   fi
   if echo "$tail_log" | grep -q 'EADDRINUSE\|sudah dipakai'; then
-    echo "   Port $PORT sedang dipakai proses lain. Coba: bash scripts/whizy.sh restart 8090" >&2
+    echo "   Port $PORT sedang dipakai proses lain. Hentikan pemakainya, lalu: bash scripts/whizy.sh start" >&2
   fi
   echo "   Log lengkap: $LOG_FILE" >&2
+}
+
+# Alamat yang bisa dibuka dari perangkat lain di WiFi yang sama.
+lan_urls() {
+  local lan_ip
+  for lan_ip in $(ip -4 addr show 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | grep -E '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)'); do
+    echo "Panel WiFi   di http://$lan_ip:$1"
+  done
 }
 
 start() {
@@ -107,9 +115,7 @@ start() {
     echo "Panel berjalan di http://127.0.0.1:$PORT (PID $(cat "$PID_FILE"))"
     # Hanya alamat privat yang dicetak: IP operator tidak bisa dibuka dari
     # perangkat lain dan hanya membingungkan.
-    for lan_ip in $(ip -4 addr show 2>/dev/null | awk '/inet /{print $2}' | cut -d/ -f1 | grep -E '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)'); do
-      echo "Panel WiFi   di http://$lan_ip:$PORT"
-    done
+    lan_urls "$PORT"
     return 0
   fi
   echo "Panel gagal start. Cek $LOG_FILE" >&2
@@ -163,6 +169,7 @@ stop() {
 status() {
   if alive; then
     echo "running pid=$(cat "$PID_FILE") port=$(active_port)"
+    lan_urls "$(active_port)"
   else
     echo "stopped"
     return 1

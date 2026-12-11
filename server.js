@@ -131,8 +131,8 @@ async function main() {
   } catch (error) {
     if (error.code === 'EADDRINUSE') {
       console.error(
-        `Port ${config.port} sudah dipakai proses lain. Hentikan proses itu dulu ` +
-          `(misalnya LenzNode), lalu jalankan ulang.`,
+        `Port ${config.port} sudah dipakai proses lain. Cek pemakainya dengan ` +
+          `ss -ltnp | grep :${config.port}, hentikan, lalu jalankan ulang.`,
       );
       process.exit(1);
     }

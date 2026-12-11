@@ -84,6 +84,16 @@ Panel mendengarkan di `0.0.0.0`, jadi bisa dibuka dari perangkat lain di WiFi ya
 
 > Halaman menolak koneksi? Cek dua hal: port ikut ditulis di URL, dan panel benar-benar hidup. `bash scripts/whizy.sh status` menjawab yang kedua. Kalau port dipakai proses lain, `start` mencetak 6 baris terakhir log dan menyebut port yang bentrok.
 
+## IP Tetap walau WiFi Putus
+
+Router memberi IP lewat DHCP, dan nomornya bisa berganti setiap HP menyambung ulang. Panel tidak bisa mengunci IP dari dalam aplikasi, jadi kuncinya ada di jaringan. Pilih satu cara:
+
+1. **DHCP reservation di router.** Buka halaman admin router, cari menu DHCP atau *Static Lease*, lalu ikat MAC address HP ke satu IP, misalnya `192.168.1.50`. Setelan ini bertahan setelah HP reboot dan tidak perlu diulang di HP.
+2. **Matikan MAC acak dulu.** Android bisa memakai MAC acak per jaringan. Buka *Pengaturan ➜ WiFi ➜ jaringan rumah ➜ Privasi* dan pilih **Use device MAC**. Tanpa langkah ini, IP yang diikat router tidak cocok dengan MAC yang dipakai HP.
+3. **IP statis di HP.** Kalau router tidak punya DHCP reservation, buka *Pengaturan ➜ WiFi ➜ jaringan rumah ➜ Ubah jaringan ➜ IP settings: Static*, lalu isi IP di luar rentang DHCP, gateway, dan DNS. Contoh: IP `192.168.1.50`, gateway `192.168.1.1`, DNS `1.1.1.1`.
+
+Setelah IP terkunci, alamat panel tidak berubah lagi: `http://192.168.1.50:8080`. Kalau IP terlanjur berganti, `bash scripts/whizy.sh status` mencetak alamat yang sedang dipakai.
+
 ---
 
 ## Fitur Utama
